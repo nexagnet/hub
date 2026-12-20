@@ -7,32 +7,38 @@ Dành cho mọi dự án mới và dự án dùng chung (adh, hub và các dự 
 ## 1. Bản đọc nhanh (cho người không đọc mã)
 
 1. Máy chỉ có khoảng 2 GB RAM. Mọi thứ thêm vào phải xin "chỗ" trước, bằng một bảng ghi RAM dự kiến.
-2. Chạy thật khoảng 500 MB, còn lại là chỗ trống cho hệ điều hành và lúc cao điểm. Nếu RAM trống dưới 300 MB thì phải báo, dưới 250 MB thì không được triển khai thêm.
+2. Sau khi thêm hub, chạy thật dự kiến khoảng 560 đến 600 MB (đã gồm Docker, ƯỚC), còn lại là chỗ trống cho hệ điều hành và lúc cao điểm. Nếu RAM trống dưới 300 MB thì phải báo, dưới 250 MB thì không được triển khai thêm.
 3. Mọi dự án dùng chung MỘT Postgres, nhưng mỗi dự án có database riêng và tài khoản riêng, tối đa 4 kết nối. Không được đọc dữ liệu của nhau.
 4. Mọi dịch vụ chạy trong container có giới hạn RAM. Không có giới hạn thì không được chạy.
-5. Không chạy phiên Claude hay Codex trên VPS (ăn khoảng 260 MB). Không đụng legal-office. Không thêm Redis, RabbitMQ, Chatwoot hay dịch vụ nặng.
+5. Không chạy phiên Claude hay Codex trên VPS (ăn khoảng 200 MB, đo 20/12). Không đụng legal-office. Không thêm Redis, RabbitMQ, Chatwoot hay dịch vụ nặng.
 6. Việc nào ghi lên server hay Cloudflare cũng phải được chủ dự án duyệt từng việc.
 
 ## 2. Máy và số đo
 
 | Thứ | Số | Loại |
 |---|---|---|
-| RAM tổng của VPS Tencent | 1963 MB | ĐO 16/12 |
-| RAM khả dụng lúc đo (khi còn phiên claude và codex) | 1127 MB | ĐO 16/12 |
-| Swap đã dùng | 110 MB trên 2559 MB | ĐO 16/12 |
-| adh app (Java, Spring) | 184 MB, giới hạn 512 | ĐO 16/12 |
-| Postgres dùng chung | 76 MB, giới hạn 256 (shared_buffers 64 MB, tối đa 20 kết nối, work_mem 4 MB) | ĐO 16/12 |
-| Bộ nối Zalo tài khoản 1 | 48 MB, giới hạn 160 | ĐO 16/12 |
-| Phiên claude và codex trên VPS | khoảng 260 MB | ĐO 16/12, chủ dự án nói sẽ gỡ (20/12) |
-| Caddy, Docker daemon, cloudflared | chưa có số | CHƯA ĐO |
-| RAM khả dụng sau khi gỡ claude và codex | khoảng 1,4 GB | ƯỚC (1127 cộng 260) |
+| RAM tổng của VPS Tencent | 1963 MB | ĐO |
+| RAM đã dùng, khả dụng, swap dùng (khi còn phiên claude và codex) | 630 MB, 1135 MB, 112 MB | ĐO 20/12 |
+| adh app (Java, Spring) | 202 MB, giới hạn 512 | ĐO 20/12 |
+| Postgres dùng chung | 77 MB, giới hạn 256 (shared_buffers 64 MB, tối đa 20 kết nối, work_mem 4 MB) | ĐO 20/12 |
+| Bộ nối Zalo tài khoản 1 | 45 MB, giới hạn 160 | ĐO 20/12 |
+| Caddy | 20 MB | ĐO 20/12 |
+| Docker (dockerd và containerd) | 94 MB | ĐO 20/12 |
+| Cộng phần của adh (app, Postgres, bộ nối, Caddy) | 344 MB; cộng Docker là 438 MB | ĐO 20/12 |
+| Phiên claude remote-control | 90 MB | ĐO 20/12, chủ dự án nói sẽ gỡ |
+| Codex app-server và phần phụ | 71 MB và 36 MB (cộng khoảng 107 MB) | ĐO 20/12, chủ dự án nói sẽ gỡ |
+| cloudflared | chưa có số | CHƯA ĐO |
+| RAM khả dụng sau khi gỡ claude và codex | khoảng 1,33 GB | ƯỚC (1135 cộng khoảng 200) |
 | Dịch vụ hub (Java, heap tối đa 128 MB) | 120 đến 160 MB | ƯỚC, chưa đo |
-| Tổng khi có adh và hub | 470 đến 520 MB | ƯỚC |
+| Tổng khi có adh, Docker và hub | khoảng 560 đến 600 MB | ƯỚC (438 cộng 120 đến 160) |
 | Dịch vụ mẫu nhỏ: Go 21, Rust 8, Node 90 MB | ĐO 20/12 trên máy đám mây, không phải VPS này | ĐO |
+| VPS MatBao (6 GB; dùng chung với dự án khác, không phải của adh) | đã dùng 1722 MB, khả dụng 4198 MB; bộ nối Zalo 2 chiếm 46 MB, adh-caddy 21 MB | ĐO 20/12 |
+
+Ghi chú: số khả dụng 1135 MB là lúc còn phiên claude và codex chạy. Phần còn lại trên MatBao thuộc dự án khác, không đụng vào.
 
 ## 3. Ngân sách RAM cho từng dự án
 
-- Tổng giới hạn (`mem_limit`) của mọi container: không quá khoảng **1250 MB**. Đây là mức trần, không phải mức dùng; mức dùng thật dự kiến khoảng 500 MB (ƯỚC).
+- Tổng giới hạn (`mem_limit`) của mọi container: không quá khoảng **1350 MB** (adh 512 + hub 256 + Postgres 256 + bộ nối 160 + Caddy 128 = 1312). Đây là mức trần, không phải mức dùng; mức dùng thật dự kiến khoảng 560 đến 600 MB (ƯỚC). Bản đầu ghi 1250 MB; cộng đúng các giới hạn ra 1312 nên nâng lên 1350.
 - Cách tính chỗ cho một dự án nhỏ: dịch vụ 20 đến 40 MB nếu viết bằng Go, 120 đến 160 MB nếu bằng Java; thêm 10 đến 30 MB cho phần Postgres nó dùng (ƯỚC). Dự án Node: khoảng 90 MB (ĐO mẫu nhỏ).
 - Trước khi thêm dự án mới, điền bảng này trong PR và chờ chủ dự án duyệt: tên dự án; RAM dự kiến và là ĐO hay ƯỚC; `mem_limit`; cổng; tên database và tài khoản; cách sao lưu; ai chịu trách nhiệm.
 - RAM khả dụng phải còn từ **400 MB** trở lên sau khi dự án mới chạy ổn (ƯỚC, quy ước an toàn). Dưới **300 MB** phải báo chủ dự án. Dưới **250 MB** script triển khai của adh từ chối chạy (đã có sẵn).
@@ -92,9 +98,9 @@ Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m 
 
 | Dự án | Cổng | RAM dự kiến | Loại số | `mem_limit` | Database | Trạng thái |
 |---|---|---|---|---|---|---|
-| adh app | 8081 | 184 MB | ĐO 16/12 | 512m | crm (tên mặc định trong mã, chưa kiểm trên máy chủ) | đang chạy |
-| Postgres dùng chung | nội bộ | 76 MB | ĐO 16/12 | 256m | (nhiều) | đang chạy |
-| Bộ nối Zalo 1 | nội bộ | 48 MB | ĐO 16/12 | 160m | không | đang chạy |
+| adh app | 8081 | 202 MB | ĐO 20/12 | 512m | crm (tên mặc định trong mã, chưa kiểm trên máy chủ) | đang chạy |
+| Postgres dùng chung | nội bộ | 77 MB | ĐO 20/12 | 256m | (nhiều) | đang chạy |
+| Bộ nối Zalo 1 | nội bộ | 45 MB | ĐO 20/12 | 160m | không | đang chạy |
 | hub | 8082 | 120 đến 160 MB | ƯỚC | 256m | hub | chưa triển khai |
 
 Hết.
