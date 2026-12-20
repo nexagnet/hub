@@ -1,0 +1,132 @@
+package vn.nexagnet.hub.inbox;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+class IngestServiceTest {
+
+    private JdbcClient jdbc;
+    private IngestService service;
+
+    @BeforeEach
+    void chuẩnBị() throws Exception {
+        jdbc = TestDb.clean();
+        service = new IngestService(jdbc);
+        jdbc.sql("INSERT INTO channel_account (workspace_id, platform, external_key, display_name)"
+                        + " VALUES (1, 'zalo', 'acc-1', 'Tài khoản 1')")
+                .update();
+    }
+
+    private static IngestRequest.Msg tin(String id, String from, String text) {
+        return new IngestRequest.Msg(id, new IngestRequest.Sender(from, "Khách " + from), "in", "text", text,
+                "2026-12-20T10:00:00Z");
+    }
+
+    private IngestRequest yêuCầu(IngestRequest.Msg... msgs) {
+        return new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), 7L, List.of(msgs));
+    }
+
+    private int đếm(String bảng) {
+        return jdbc.sql("SELECT count(*) FROM " + bảng).query(Integer.class).single();
+    }
+
+    @Test
+    void lưuTinMớiTạoDanhTínhCuộcTròChuyệnVàSựKiện() {
+        IngestResult r = service.ingest(yêuCầu(tin("m1", "u1", "Chào shop"), tin("m2", "u1", "Còn hàng không")));
+        assertEquals(new IngestResult(2, 0, 0), r);
+        assertEquals(2, đếm("message"));
+        assertEquals(1, đếm("identity"));
+        assertEquals(1, đếm("conversation"));
+        assertEquals(2, đếm("event"));
+        assertEquals(7L, jdbc.sql("SELECT max(bridge_seq) FROM message").query(Long.class).single());
+    }
+
+    @Test
+    void gửiLạiCùngTinThìKhôngLưuTrùngVàKhôngThêmSựKiện() {
+        service.ingest(yêuCầu(tin("m1", "u1", "Chào")));
+        IngestResult again = service.ingest(yêuCầu(tin("m1", "u1", "Chào")));
+        assertEquals(new IngestResult(0, 1, 0), again);
+        assertEquals(1, đếm("message"));
+        assertEquals(1, đếm("event"));
+    }
+
+    @Test
+    void cùngMãNgoàiỞHaiTàiKhoảnKhácNhauLàHaiTin() {
+        jdbc.sql("INSERT INTO channel_account (workspace_id, platform, external_key, display_name)"
+                        + " VALUES (1, 'zalo', 'acc-2', 'Tài khoản 2')")
+                .update();
+        service.ingest(yêuCầu(tin("m1", "u1", "Chào")));
+        service.ingest(new IngestRequest(new IngestRequest.Account("zalo", "acc-2"), 1L, List.of(tin("m1", "u1", "Chào"))));
+        assertEquals(2, đếm("message"));
+        assertEquals(2, đếm("identity"));
+    }
+
+    @Test
+    void chỉNhậnTinĐếnDạngChữ_CácLoạiChưaDuyệtBịBỏQua() {
+        var ra = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), "out", "text", "mẹ trả lời",
+                "2026-12-20T10:00:00Z");
+        var ảnh = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), "in", "image", "x",
+                "2026-12-20T10:00:00Z");
+        IngestResult r = service.ingest(yêuCầu(ra, ảnh, tin("m3", "u1", "Chữ")));
+        assertEquals(new IngestResult(1, 0, 2), r);
+        assertEquals(1, đếm("message"));
+    }
+
+    @Test
+    void tinThiếuTrườngHoặcSaiGiờBịBỏQua() {
+        var rỗng = tin("m1", "u1", "   ");
+        var thiếuMã = tin(" ", "u1", "Chữ");
+        var saiGiờ = new IngestRequest.Msg("m3", new IngestRequest.Sender("u1", "A"), "in", "text", "Chữ", "hôm qua");
+        var quáDài = tin("m4", "u1", "x".repeat(IngestService.MAX_TEXT + 1));
+        IngestResult r = service.ingest(yêuCầu(rỗng, thiếuMã, saiGiờ, quáDài));
+        assertEquals(new IngestResult(0, 0, 4), r);
+        assertEquals(0, đếm("message"));
+    }
+
+    @Test
+    void tàiKhoảnLạHoặcĐãTắtBịTừChối() {
+        var lạ = new IngestRequest(new IngestRequest.Account("zalo", "không-có"), 1L, List.of(tin("m1", "u1", "x")));
+        assertThrows(IngestService.UnknownAccountException.class, () -> service.ingest(lạ));
+        jdbc.sql("UPDATE channel_account SET active = false").update();
+        assertThrows(IngestService.UnknownAccountException.class, () -> service.ingest(yêuCầu(tin("m1", "u1", "x"))));
+    }
+
+    @Test
+    void quáNhiềuTinMỗiLầnBịTừChối() {
+        var nhiều = new java.util.ArrayList<IngestRequest.Msg>();
+        for (int i = 0; i <= IngestService.MAX_MESSAGES; i++) {
+            nhiều.add(tin("m" + i, "u1", "x"));
+        }
+        var req = new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), 1L, nhiều);
+        assertThrows(IngestService.BadRequestException.class, () -> service.ingest(req));
+        assertEquals(0, đếm("message"));
+    }
+
+    @Test
+    void sựKiệnKhôngChứaNộiDungTinHayTên() {
+        service.ingest(yêuCầu(tin("m1", "u-bí-mật", "Số của tôi là 0900")));
+        String payload = jdbc.sql("SELECT payload::text FROM event").query(String.class).single();
+        assertEquals(false, payload.contains("0900"));
+        assertEquals(false, payload.contains("Khách"));
+        assertEquals(false, payload.contains("u-bí-mật"));
+    }
+
+    @Test
+    void thờiĐiểmTinMớiNhấtLàLastMessageAt() {
+        var cũ = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), "in", "text", "cũ",
+                "2026-12-19T10:00:00Z");
+        var mới = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), "in", "text", "mới",
+                "2026-12-20T10:00:00Z");
+        service.ingest(yêuCầu(mới));
+        service.ingest(yêuCầu(cũ));
+        String t = jdbc.sql("SELECT to_char(last_message_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM conversation")
+                .query(String.class)
+                .single();
+        assertEquals("2026-12-20", t);
+    }
+}
