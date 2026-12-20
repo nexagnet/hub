@@ -1,6 +1,6 @@
 # Quy tắc dùng chung VPS 2 GB
 
-Dành cho mọi dự án mới và dự án dùng chung (adh, hub và các dự án sau). Đọc trước khi thêm bất cứ thứ gì lên VPS. Cập nhật 20/12/2026.
+Dành cho mọi dự án mới và dự án dùng chung (adh, hub và các dự án sau). Đọc trước khi thêm bất cứ thứ gì lên VPS. Cập nhật 20/12/2026 (bản sửa: shared_buffers thật là 32 MB, thêm ngân sách kết nối, trạng thái `cpus` và tài khoản ít quyền của adh).
 
 **Cách đọc số:** mỗi con số ghi rõ là **ĐO** (có số đo thật, kèm ngày) hay **ƯỚC** (ước tính, chưa đo, đừng coi là cam kết).
 
@@ -20,7 +20,7 @@ Dành cho mọi dự án mới và dự án dùng chung (adh, hub và các dự 
 | RAM tổng của VPS Tencent | 1963 MB | ĐO |
 | RAM đã dùng, khả dụng, swap dùng (khi còn phiên claude và codex) | 630 MB, 1135 MB, 112 MB | ĐO 20/12 |
 | adh app (Java, Spring) | 202 MB, giới hạn 512 | ĐO 20/12 |
-| Postgres dùng chung | 77 MB, giới hạn 256 (shared_buffers 64 MB, tối đa 20 kết nối, work_mem 4 MB) | ĐO 20/12 |
+| Postgres dùng chung | 77 MB, giới hạn 256 (shared_buffers **32 MB**, tối đa 20 kết nối, work_mem 4 MB) | RAM ĐO 20/12; `shared_buffers=32MB` là số máy chủ thật đang chạy (đã đặt tay trên máy, RUNBOOK adh mục B.5-bis ghi 05/12). Bản đầu của tài liệu này và `docker-compose.shared.yml` cũ ghi 64 MB là SAI so với máy thật; compose của adh đã sửa thành 32MB (PR nexagnet/adh#328) |
 | Bộ nối Zalo tài khoản 1 | 45 MB, giới hạn 160 | ĐO 20/12 |
 | Caddy | 20 MB | ĐO 20/12 |
 | Docker (dockerd và containerd) | 94 MB | ĐO 20/12 |
@@ -53,10 +53,24 @@ Ghi chú: số khả dụng 1135 MB là lúc còn phiên claude và codex chạy
 
 ## 5. Postgres dùng chung
 
+**Ngân sách kết nối (`max_connections=20`).** Con số dưới đây là ƯỚC từ cấu hình, chưa đo lúc chạy; đo thật bằng `infra/db-roles-setup.sh --check` của adh.
+
+| Ai | Kết nối tối đa | Ghi chú |
+|---|---|---|
+| adh app | 10 | kho kết nối mặc định của Spring (Hikari) là 10, giữ sẵn cả 10; tài khoản `adh_app` giới hạn 14 |
+| `analytics_ro` (phân tích, chỉ đọc) | 3 | giới hạn của tài khoản |
+| sao lưu (`pg_dump`) | 1 | lúc chạy |
+| Flyway của adh lúc khởi động | 1 | rồi đóng |
+| **Cộng adh** | **khoảng 15 / 20** | còn khoảng 5 |
+| hub (kho kết nối 4) | 4 | chưa triển khai |
+| **Cộng sau khi thêm hub** | **khoảng 19 / 20** | chỉ còn 1 cho người quản trị: **quá sát** |
+
+Quy tắc "4 kết nối mỗi dự án" bên dưới adh chưa theo kịp (adh giữ 10). Trước khi triển khai hub phải chọn MỘT trong hai cách (chưa quyết, cần chủ dự án duyệt): (a) hạ kho kết nối của adh xuống khoảng 6 (một PR nhỏ của adh, cần xem lại tải khi gửi tin), hoặc (b) nâng `max_connections` lên khoảng 30 (mỗi kết nối nhàn rỗi tốn vài MB, ƯỚC, chưa đo trên máy 2 GB).
+
 - Một cluster, một container. Mỗi dự án **một database riêng và một tài khoản riêng**, không cấp quyền cho `PUBLIC`.
 - Mỗi tài khoản có `CONNECTION LIMIT 4`; ứng dụng đặt kho kết nối tối đa 4 (hub đã đặt trong `application.yml`). Tổng 4 kết nối mỗi dự án nhân số dự án phải nhỏ hơn 20 trừ 4 kết nối để dành cho quản trị và sao lưu. Quá 4 dự án thì dùng PgBouncer thay vì tăng `max_connections` (ƯỚC, chưa đo RAM của PgBouncer).
 - Đặt `statement_timeout` và `idle_in_transaction_session_timeout` riêng cho từng tài khoản.
-- Hai loại tài khoản mỗi dự án: một tài khoản chạy migration (sửa được bảng) và một tài khoản chạy ứng dụng (chỉ đọc ghi bảng). Dự án cần phân tích dữ liệu thì tạo tài khoản chỉ đọc theo mẫu `analytics_ro` của adh: chỉ đọc các cột được phép.
+- Hai loại tài khoản mỗi dự án: một tài khoản chạy migration (sửa được bảng) và một tài khoản chạy ứng dụng (chỉ đọc ghi bảng). **adh (20/12/2026):** đã có mã và hướng dẫn cho tài khoản ứng dụng `adh_app` (PR nexagnet/adh#328; `infra/db/roles.sql`), CHƯA bật trên máy chủ: bật bằng `infra/db-roles-setup.sh --init` rồi tạo lại container, xem RUNBOOK adh mục B.5d. Tài khoản migration của adh vẫn là `crm` (siêu người dùng của container); biến nó thành không-siêu-người-dùng cần đổi chủ mọi bảng, để sau. Dự án mới (hub) làm đúng hai tài khoản ngay từ đầu. Dự án cần phân tích dữ liệu thì tạo tài khoản chỉ đọc theo mẫu `analytics_ro` của adh: chỉ đọc các cột được phép.
 - Không đọc bảng của dự án khác. Cần dùng chung dữ liệu thì qua một view hoặc một API có chủ đích.
 - Mỗi dự án có thư mục migration và lịch sử riêng (Flyway). Không đổi tên migration đã gộp.
 - Nâng phiên bản Postgres làm một lần cho mọi dự án, nên báo trước mọi dự án.
@@ -65,7 +79,7 @@ Ghi chú: số khả dụng 1135 MB là lúc còn phiên claude và codex chạy
 
 ## 6. Giới hạn container
 
-Mỗi dịch vụ trong `docker-compose` phải có: `mem_limit`, `cpus` (đề xuất 0,5), `restart: unless-stopped`, chạy bằng người dùng thường (không root), ghi log có giới hạn kích thước (đề xuất `max-size 10m`, `max-file 3`), cổng chỉ nghe `127.0.0.1`.
+Mỗi dịch vụ trong `docker-compose` phải có: `mem_limit`, `cpus` (đề xuất 0,5; riêng dịch vụ Java và Postgres của adh đặt 1,0 vì Java cần dư một nhân lúc khởi động và chạy migration, và chưa có số đo CPU thật; adh đã có `cpus` ở PR nexagnet/adh#328, chưa áp trên máy chủ), `restart: unless-stopped`, chạy bằng người dùng thường (không root), ghi log có giới hạn kích thước (đề xuất `max-size 10m`, `max-file 3`), cổng chỉ nghe `127.0.0.1`.
 
 Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m -Xmx128m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m -Xss512k -XX:+ExitOnOutOfMemoryError`, `mem_limit` 256m (ƯỚC, chưa đo trên VPS).
 
@@ -98,7 +112,7 @@ Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m 
 
 | Dự án | Cổng | RAM dự kiến | Loại số | `mem_limit` | Database | Trạng thái |
 |---|---|---|---|---|---|---|
-| adh app | 8081 | 202 MB | ĐO 20/12 | 512m | crm (tên mặc định trong mã, chưa kiểm trên máy chủ) | đang chạy |
+| adh app | 8081 | 202 MB | ĐO 20/12 | 512m, `cpus` 1,0 (đã có mã, chưa áp) | crm; tài khoản `crm` (migration) và `adh_app` (ứng dụng, chưa bật) | đang chạy |
 | Postgres dùng chung | nội bộ | 77 MB | ĐO 20/12 | 256m | (nhiều) | đang chạy |
 | Bộ nối Zalo 1 | nội bộ | 45 MB | ĐO 20/12 | 160m | không | đang chạy |
 | hub | 8082 | 120 đến 160 MB | ƯỚC | 256m | hub | chưa triển khai |
