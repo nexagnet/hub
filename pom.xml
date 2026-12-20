@@ -15,6 +15,8 @@
 	<description>Hộp thư chung nhiều kênh, nghiệp vụ hàng và vành đai vận hành (repo mới, Java)</description>
 	<properties>
 		<java.version>25</java.version>
+		<embedded-postgres.version>2.2.2</embedded-postgres.version>
+		<embedded-postgres-binaries.version>18.7.0</embedded-postgres-binaries.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -41,6 +43,18 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.zonky.test</groupId>
+			<artifactId>embedded-postgres</artifactId>
+			<version>${embedded-postgres.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.zonky.test.postgres</groupId>
+			<artifactId>embedded-postgres-binaries-linux-amd64</artifactId>
+			<version>${embedded-postgres-binaries.version}</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
