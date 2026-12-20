@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: hub
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hub}
+    username: ${DB_USER:hub}
+    password: ${DB_PASSWORD:}
+    hikari:
+      # Postgres dùng chung nhiều dự án, tổng kết nối chỉ 20: mỗi dự án tối đa 4.
+      maximum-pool-size: 4
+      minimum-idle: 1
+
+server:
+  forward-headers-strategy: native
+  tomcat:
+    # Máy 2 GB RAM: ít luồng, ít bộ nhớ.
+    threads:
+      max: 16
+  error:
+    include-message: never
+    include-stacktrace: never
