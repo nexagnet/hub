@@ -92,7 +92,7 @@ Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m 
 
 | Dự án | Cổng | RAM dự kiến | Loại số | `mem_limit` | Database | Trạng thái |
 |---|---|---|---|---|---|---|
-| adh app | 8081 | 184 MB | ĐO 16/12 | 512m | crm | đang chạy |
+| adh app | 8081 | 184 MB | ĐO 16/12 | 512m | crm (tên mặc định trong mã, chưa kiểm trên máy chủ) | đang chạy |
 | Postgres dùng chung | nội bộ | 76 MB | ĐO 16/12 | 256m | (nhiều) | đang chạy |
 | Bộ nối Zalo 1 | nội bộ | 48 MB | ĐO 16/12 | 160m | không | đang chạy |
 | hub | 8082 | 120 đến 160 MB | ƯỚC | 256m | hub | chưa triển khai |
