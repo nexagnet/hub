@@ -26,6 +26,14 @@ Hub chỉ nghe ở `127.0.0.1:8082`. Từ 23/12/2026 (chủ dự án duyệt) Ca
 
 Mã đăng nhập là `HUB_ADMIN_TOKEN` trong `infra/.env`. Nhập sai 5 lần thì địa chỉ mạng đó bị khóa 15 phút (đếm trong bộ nhớ, khởi động lại là hết). Vẫn không thay mã tự sinh bằng mã ngắn hay dễ đoán.
 
+### Đăng nhập bằng tài khoản adh
+
+Người dùng mở hộp thư, trình duyệt tự sang adh rồi quay lại; đang đăng nhập adh sẵn thì không phải gõ gì. Hub không thấy mật khẩu adh, chỉ nhận một vé sống 60 giây. Bật bằng cách đặt CÙNG một `HUB_LOGIN_SECRET` (`openssl rand -hex 32`) vào `infra/.env` của hub và của adh rồi tạo lại container app của cả hai. Khóa này khác `HUB_INGEST_SECRET` và không đưa sang MatBao. Trống ở một bên là tắt.
+
+- `HUB_ADH_URLS` là các địa chỉ adh; hub chọn địa chỉ cùng tên miền với địa chỉ đang mở (`hub.x` đi với `adh.x`). Bên adh là `APP_HUB_URLS`.
+- adh hỏng thì mở thẳng `/dang-nhap` và dùng mã quản trị.
+- Phiên của hub sống 30 ngày và độc lập với adh: đăng xuất hay đổi mật khẩu adh không đuổi thiết bị đang mở hộp thư. Muốn đuổi mọi thiết bị thì đổi `HUB_ADMIN_TOKEN` rồi tạo lại container.
+
 Từ 23/12/2026 còn có địa chỉ `https://hub.tim-truyen.win`, chạy song song. Mã hub không phụ thuộc tên miền: cookie và chuyển hướng đều theo địa chỉ đang mở, nên mỗi địa chỉ phải đăng nhập riêng. Bộ nối 2 vẫn dùng địa chỉ `sslip.io`.
 
 ## Nối bộ nối Zalo

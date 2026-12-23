@@ -14,6 +14,9 @@ services:
       DB_MIGRATE_PASSWORD: ${HUB_DB_OWNER_PASSWORD:?Chạy setup-db.sh trước}
       HUB_ADMIN_TOKEN: ${HUB_ADMIN_TOKEN:?Chạy setup-db.sh trước}
       HUB_INGEST_SECRET: ${HUB_INGEST_SECRET:?Chạy setup-db.sh trước}
+      # Đăng nhập bằng tài khoản adh: cùng giá trị với HUB_LOGIN_SECRET trong .env của adh; trống là tắt, chỉ còn mã quản trị.
+      HUB_LOGIN_SECRET: ${HUB_LOGIN_SECRET:-}
+      HUB_ADH_URLS: ${HUB_ADH_URLS:-https://adh.tim-truyen.win,https://adh.43-134-105-89.sslip.io}
       HUB_KEEP_DAYS: ${HUB_KEEP_DAYS:-90}
       HUB_PHONE_SYNC_ACCOUNTS: ${HUB_PHONE_SYNC_ACCOUNTS:-}
     ports:

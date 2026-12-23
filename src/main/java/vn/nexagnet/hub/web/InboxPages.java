@@ -38,11 +38,13 @@ public class InboxPages {
     private final InboxQueries inbox;
     private final PhoneSync phoneSync;
     private final WebLogin login;
+    private final AdhLogin adh;
 
-    public InboxPages(InboxQueries inbox, PhoneSync phoneSync, WebLogin login) {
+    public InboxPages(InboxQueries inbox, PhoneSync phoneSync, WebLogin login, AdhLogin adh) {
         this.inbox = inbox;
         this.phoneSync = phoneSync;
         this.login = login;
+        this.adh = adh;
     }
 
     @GetMapping("/")
@@ -51,12 +53,40 @@ public class InboxPages {
     }
 
     @GetMapping("/dang-nhap")
-    public ResponseEntity<String> loginPage() {
+    public ResponseEntity<String> loginPage(HttpServletRequest req) {
         if (!login.enabled()) {
             return html(503, "Chưa bật", "<main><h1>Hộp thư chưa bật</h1><p>Máy chủ chưa đặt mã quản trị (HUB_ADMIN_TOKEN, từ "
                     + WebLogin.MIN_TOKEN + " ký tự).</p></main>");
         }
-        return html(200, "Đăng nhập", loginForm(""));
+        return html(200, "Đăng nhập", loginForm("", req));
+    }
+
+    /** Sang adh xin vé. Đã đăng nhập adh sẵn thì quay lại ngay, không phải gõ gì. */
+    @GetMapping("/dang-nhap/adh")
+    public ResponseEntity<String> askAdh(@CookieValue(name = AdhLogin.COOKIE, required = false) String current, HttpServletRequest req) {
+        var url = adh.adhFor(req);
+        if (url.isEmpty() || !login.enabled()) {
+            return redirect("/dang-nhap", null);
+        }
+        String nonce = adh.nonce(current);
+        return redirect(adh.askUrl(url.get(), req, nonce).toString(), askCookie(nonce, AdhLogin.COOKIE_TTL, req));
+    }
+
+    /** adh đưa trình duyệt về đây kèm vé. Vé hỏng thì dừng ở trang đăng nhập, không tự xin lại, để không chạy vòng. */
+    @GetMapping("/dang-nhap/ve")
+    public ResponseEntity<String> fromAdh(
+            @CookieValue(name = WebLogin.COOKIE, required = false) String session,
+            @CookieValue(name = AdhLogin.COOKIE, required = false) String nonce,
+            @RequestParam(name = "ve", required = false) String ticket, HttpServletRequest req) {
+        if (login.valid(session)) {
+            return redirect("/hop-thu", null);
+        }
+        if (!login.enabled() || !adh.valid(ticket, nonce, req)) {
+            return html(401, "Đăng nhập", loginForm("<p class=\"loi\" role=\"alert\">Chưa vào được bằng tài khoản adh. Hãy bấm nút bên dưới để thử lại.</p>", req));
+        }
+        var ok = redirect("/hop-thu", cookie(login.newSession(), WebLogin.TTL, req));
+        return ResponseEntity.status(ok.getStatusCode()).headers(ok.getHeaders())
+                .header(HttpHeaders.SET_COOKIE, askCookie("", Duration.ZERO, req).toString()).build();
     }
 
     @PostMapping("/dang-nhap")
@@ -64,11 +94,11 @@ public class InboxPages {
         String from = req.getRemoteAddr();
         if (login.blocked(from)) {
             return html(429, "Đăng nhập", loginForm("<p class=\"loi\" role=\"alert\">Nhập sai quá nhiều lần. Hãy thử lại sau "
-                    + WebLogin.LOCK.toMinutes() + " phút.</p>"));
+                    + WebLogin.LOCK.toMinutes() + " phút.</p>", req));
         }
         if (!login.correct(token)) {
             login.failed(from);
-            return html(401, "Đăng nhập", loginForm("<p class=\"loi\" role=\"alert\">Mã quản trị không đúng.</p>"));
+            return html(401, "Đăng nhập", loginForm("<p class=\"loi\" role=\"alert\">Mã quản trị không đúng.</p>", req));
         }
         return redirect("/hop-thu", cookie(login.newSession(), WebLogin.TTL, req));
     }
@@ -82,9 +112,9 @@ public class InboxPages {
     public ResponseEntity<String> conversations(
             @CookieValue(name = WebLogin.COOKIE, required = false) String session,
             @RequestParam(name = "tk", required = false) Long account,
-            @RequestParam(name = "trang", defaultValue = "1") int page) {
+            @RequestParam(name = "trang", defaultValue = "1") int page, HttpServletRequest req) {
         if (!login.valid(session)) {
-            return redirect("/dang-nhap", null);
+            return toLogin(req);
         }
         int p = Math.max(1, Math.min(page, MAX_PAGE));
         var accounts = inbox.accounts();
@@ -120,9 +150,9 @@ public class InboxPages {
     public ResponseEntity<String> conversation(
             @CookieValue(name = WebLogin.COOKIE, required = false) String session,
             @PathVariable long id,
-            @RequestParam(name = "truoc", required = false) Long before) {
+            @RequestParam(name = "truoc", required = false) Long before, HttpServletRequest req) {
         if (!login.valid(session)) {
-            return redirect("/dang-nhap", null);
+            return toLogin(req);
         }
         var found = inbox.conversation(id);
         if (found.isEmpty()) {
@@ -153,9 +183,9 @@ public class InboxPages {
     }
 
     @GetMapping("/dong-bo")
-    public ResponseEntity<String> syncPage(@CookieValue(name = WebLogin.COOKIE, required = false) String session) {
+    public ResponseEntity<String> syncPage(@CookieValue(name = WebLogin.COOKIE, required = false) String session, HttpServletRequest req) {
         if (!login.valid(session)) {
-            return redirect("/dang-nhap", null);
+            return toLogin(req);
         }
         var b = new StringBuilder("<header><a href=\"/hop-thu\">Hộp thư</a><div><h1>Đồng bộ tin cũ</h1></div></header><main>"
                 + "<p>Lấy tin chữ trong 90 ngày gần nhất giữa shop và khách đã được mời, cả hai chiều. Không gửi gì cho khách.</p>"
@@ -180,7 +210,7 @@ public class InboxPages {
         return running ? ResponseEntity.status(200).headers(page.getHeaders()).header("Refresh", "10").body(page.getBody()) : page;
     }
 
-    /** Cookie SameSite=Strict nên trang ngoài không bấm hộ được. */
+    /** Trang ngoài không bấm hộ được: cookie SameSite=Lax, và SecurityHeaders từ chối POST từ địa chỉ khác. */
     @PostMapping("/dong-bo")
     public ResponseEntity<String> startSync(@CookieValue(name = WebLogin.COOKIE, required = false) String session, @RequestParam("tk") long account) {
         if (!login.valid(session)) {
@@ -222,9 +252,19 @@ public class InboxPages {
         };
     }
 
-    private static String loginForm(String error) {
-        return "<main><h1>Hộp thư chung</h1>" + error + "<form method=\"post\" action=\"/dang-nhap\" class=\"dn\"><label for=\"ma\">Mã quản trị</label>"
-                + "<input id=\"ma\" name=\"ma\" type=\"password\" autocomplete=\"current-password\" required><button>Đăng nhập</button></form></main>";
+    /** Chỉ dùng cho trang mở bằng GET: CSP form-action 'self' chặn chuyển sang adh sau khi gửi biểu mẫu. */
+    private ResponseEntity<String> toLogin(HttpServletRequest req) {
+        return redirect(adh.adhFor(req).isPresent() && login.enabled() ? "/dang-nhap/adh" : "/dang-nhap", null);
+    }
+
+    private String loginForm(String error, HttpServletRequest req) {
+        String form = "<form method=\"post\" action=\"/dang-nhap\" class=\"dn\"><label for=\"ma\">Mã quản trị</label>"
+                + "<input id=\"ma\" name=\"ma\" type=\"password\" autocomplete=\"current-password\" required><button>Đăng nhập</button></form>";
+        if (adh.adhFor(req).isPresent()) {
+            form = "<p>Dùng chung tài khoản với trang quản trị adh.</p><p><a class=\"nut\" href=\"/dang-nhap/adh\">Đăng nhập bằng tài khoản adh</a></p>"
+                    + "<details class=\"phu\"><summary>adh đang hỏng? Dùng mã quản trị</summary>" + form + "</details>";
+        }
+        return "<main><h1>Hộp thư chung</h1>" + error + form + "</main>";
     }
 
     /** Chỉ đổi các ký tự đặc biệt của HTML, giữ nguyên chữ có dấu. */
@@ -248,8 +288,13 @@ public class InboxPages {
         return t == null ? "" : TIME.format(t);
     }
 
+    private static ResponseCookie askCookie(String value, Duration age, HttpServletRequest req) {
+        return ResponseCookie.from(AdhLogin.COOKIE, value).httpOnly(true).secure(req.isSecure()).sameSite("Lax").path("/dang-nhap").maxAge(age).build();
+    }
+
+    /** Lax chứ không Strict: mở hộp thư từ link trong Zalo hay từ adh thì vẫn còn đăng nhập. Mọi trang GET đều chỉ đọc. */
     private static ResponseCookie cookie(String value, Duration age, HttpServletRequest req) {
-        return ResponseCookie.from(WebLogin.COOKIE, value).httpOnly(true).secure(req.isSecure()).sameSite("Strict").path("/").maxAge(age).build();
+        return ResponseCookie.from(WebLogin.COOKIE, value).httpOnly(true).secure(req.isSecure()).sameSite("Lax").path("/").maxAge(age).build();
     }
 
     private static ResponseEntity<String> redirect(String to, ResponseCookie cookie) {
