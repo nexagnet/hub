@@ -22,11 +22,15 @@ Kiểm: `curl http://127.0.0.1:8082/healthz` trả `ok`.
 
 ## Mở giao diện
 
-Hub chỉ nghe ở `127.0.0.1:8082`. Xem riêng qua SSH: `ssh -L 8082:127.0.0.1:8082 <máy chủ>` rồi mở `http://localhost:8082`. Mở ra Internet là việc riêng, cần chủ dự án đồng ý: thêm một khối tên miền vào Caddy của máy, trỏ về `127.0.0.1:8082`, chỉ dùng HTTPS. Mã đăng nhập là `HUB_ADMIN_TOKEN` trong `infra/.env`.
+Hub chỉ nghe ở `127.0.0.1:8082`. Từ 23/12/2026 (chủ dự án duyệt) Caddy của máy mở thêm `https://hub.43-134-105-89.sslip.io`, là địa chỉ tạm. Khối của hub trong `/etc/caddy/Caddyfile` tách riêng khối adh: chuyển tiếp về `127.0.0.1:8082`, thân yêu cầu tối đa 2 MB, có HSTS, bỏ header Server, không bật nhật ký truy cập. Bản trước khi thêm: `/etc/caddy/Caddyfile.bak-20261223-hub`. Muốn đóng lại thì bỏ khối đó rồi `caddy validate` và reload; Zalo 2 cũng ngừng chuyển tin.
+
+Mã đăng nhập là `HUB_ADMIN_TOKEN` trong `infra/.env`. Hub chưa giới hạn số lần nhập sai, nên không được thay mã tự sinh bằng mã ngắn hay dễ đoán.
 
 ## Nối bộ nối Zalo
 
-Đặt ba biến `BRIDGE_HUB_URL`, `BRIDGE_HUB_SECRET` (bằng `HUB_INGEST_SECRET`) và `BRIDGE_HUB_ACCOUNT` (ví dụ `zalo-1`) cho bộ nối của adh. Bộ nối cùng máy dùng `http://hub:8080`; bộ nối ở máy khác bắt buộc dùng địa chỉ `https://`. Khai báo tài khoản ở hub trước, nếu không hub từ chối tin.
+Đặt ba biến `BRIDGE_HUB_URL`, `BRIDGE_HUB_SECRET` (bằng `HUB_INGEST_SECRET`) và `BRIDGE_HUB_ACCOUNT` (ví dụ `zalo-1`) cho bộ nối của adh. Bộ nối cùng máy dùng `http://hub:8080`; bộ nối ở máy khác bắt buộc dùng địa chỉ `https://`. Khai báo tài khoản ở hub trước, nếu không hub từ chối tin. Từ 23/12/2026 cả `zalo-1` (Tencent) và `zalo-2` (MatBao) đã nối.
+
+Trên MatBao, `compose.yml` của bộ nối 2 khác `infra/docker-compose.bridge-only.yml` của adh (có dòng `name: adh-zalo-bridge-2`). Chỉ thêm từng dòng cần thiết; thay nguyên tệp có thể đổi tên volume và làm mất phiên đăng nhập Zalo.
 
 ## Cập nhật, lùi, gỡ, sao lưu
 
