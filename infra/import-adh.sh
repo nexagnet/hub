@@ -2,6 +2,7 @@
 # Chép MỘT LẦN tin cũ của một tài khoản Zalo từ sổ tin của adh (bảng zalo_message, có từ 01/12/2026) sang hub, cả hai chiều.
 #   ./import-adh.sh zalo-1 1        tham số 2 là số thứ tự tài khoản trong adh (bảng zalo_account)
 #   ./import-adh.sh zalo-1 1 --dem  chỉ đếm, không chép
+# KHÔNG chép lời nhắn kèm lời mời kết bạn: khách thấy nó ở mục lời mời của Zalo, không phải tin nhắn. Bản chép cũ lỡ có thì mỗi lần chạy sẽ gỡ khỏi hub.
 # Chỉ ĐỌC database của adh. Chạy lại không nhân đôi tin (mã "adh-<số dòng>"). Không in nội dung tin hay mã Zalo.
 # shellcheck source=infra/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -20,7 +21,28 @@ WHERE a.platform = 'zalo' AND a.external_key = '$key' GROUP BY a.id
 SQL
 )"
 [ -n "${hub_id:-}" ] || die "hub chưa khai báo tài khoản $key"
-[ "$from_phone" = 0 ] || die "$key đã đồng bộ từ điện thoại; chép thêm từ adh sẽ bị trùng tin"
+
+# Mã dòng của lời nhắn kèm lời mời kết bạn trong adh; ở hub là "adh-<mã>".
+friend_notes() { pg_sql crm <<<"SELECT 'adh-' || id FROM zalo_message WHERE account_id = $acc AND source = 'LOI_MOI_KET_BAN'"; }
+
+# Gỡ chúng khỏi hub trong một giao dịch, sửa giờ tin cuối, bỏ cuộc trò chuyện chỉ có mỗi lời mời. In "<số tin> <số cuộc>". $1 = COMMIT hoặc ROLLBACK.
+drop_friend_notes() {
+    local ids; ids=$(friend_notes) || die "không đọc được adh"
+    pg_sql hub <<SQL
+BEGIN;
+CREATE TEMP TABLE bo (ext text) ON COMMIT DROP;
+COPY bo FROM stdin;
+${ids:-khong-co}
+\\.
+CREATE TEMP TABLE dung ON COMMIT DROP AS SELECT DISTINCT conversation_id AS id FROM message JOIN bo ON ext = external_msg_id WHERE account_id = $hub_id;
+CREATE TEMP TABLE dem ON COMMIT DROP AS SELECT count(*) AS tin FROM message JOIN bo ON ext = external_msg_id WHERE account_id = $hub_id;
+DELETE FROM message m USING bo WHERE m.account_id = $hub_id AND m.external_msg_id = bo.ext;
+UPDATE conversation c SET last_message_at = (SELECT max(sent_at) FROM message m WHERE m.conversation_id = c.id) FROM dung WHERE c.id = dung.id;
+WITH trong AS (DELETE FROM conversation c USING dung WHERE c.id = dung.id AND NOT EXISTS (SELECT 1 FROM message m WHERE m.conversation_id = c.id) RETURNING 1)
+SELECT dem.tin || ' ' || (SELECT count(*) FROM trong) FROM dem;
+$1;
+SQL
+}
 
 # Tin khách gửi từ lúc bộ nối bắt đầu đẩy thẳng sang hub thì hub đã có, chỉ chép phần trước đó (chừa 1 phút vì giờ hai bên có thể lệch nhẹ). Tin shop gửi thì hub chưa từng có.
 rows() {
@@ -32,12 +54,19 @@ FROM zalo_message m
 JOIN LATERAL (SELECT COALESCE(zalo_uid, zalo_target_uid) AS uid FROM invitation
               WHERE customer_id = m.customer_id AND account_id = m.account_id AND COALESCE(zalo_uid, zalo_target_uid) IS NOT NULL
               ORDER BY id DESC LIMIT 1) i ON true
-WHERE m.account_id = $acc AND btrim(m.body) <> '' AND (m.direction = 'OUT' OR m.at < to_timestamp($live) - interval '1 minute')
+WHERE m.account_id = $acc AND m.source <> 'LOI_MOI_KET_BAN' AND btrim(m.body) <> '' AND (m.direction = 'OUT' OR m.at < to_timestamp($live) - interval '1 minute')
 ORDER BY m.id
 SQL
 }
 
-if [ "${3:-}" = --dem ]; then echo "Sẽ chép $(rows | wc -l) tin."; exit 0; fi
+if [ "${3:-}" = --dem ]; then
+    result=$(drop_friend_notes ROLLBACK); read -r notes empty <<<"$result"
+    echo "Sẽ gỡ $notes lời mời kết bạn và $empty cuộc trò chuyện chỉ có lời mời; gửi sang hub $(rows | wc -l) tin (tin đã có thì hub bỏ qua)."
+    exit 0
+fi
+result=$(drop_friend_notes COMMIT); read -r notes empty <<<"$result" # lỗi ở phép gán thì script dừng
+echo "Đã gỡ $notes lời mời kết bạn và $empty cuộc trò chuyện chỉ có lời mời."
+[ "$from_phone" = 0 ] || die "hub đã có tin shop gửi của $key không phải do lệnh này chép (đồng bộ từ điện thoại hoặc bộ nối đẩy trực tiếp); chép thêm từ adh sẽ bị trùng tin"
 [ -n "$(env_get HUB_INGEST_SECRET)" ] || die "infra/.env chưa có HUB_INGEST_SECRET"
 rows | python3 -I -c '
 import hashlib, hmac, itertools, json, sys, time, urllib.request

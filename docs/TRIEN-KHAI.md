@@ -46,7 +46,7 @@ Trên MatBao, `compose.yml` của bộ nối 2 khác `infra/docker-compose.bridg
 
 Người dùng chốt ngày 23/12/2026: Zalo 1 chép từ adh, Zalo 2 đồng bộ từ điện thoại. Mỗi tài khoản chỉ dùng MỘT cách, dùng cả hai thì tin bị trùng.
 
-- **Zalo 1:** `./import-adh.sh zalo-1 1 --dem` để xem số tin, rồi `./import-adh.sh zalo-1 1`. Chỉ đọc database của adh, chạy lại không nhân đôi. adh chỉ có tin từ khoảng 01/12/2026.
+- **Zalo 1:** `./import-adh.sh zalo-1 1 --dem` để xem số tin, rồi `./import-adh.sh zalo-1 1`. Chỉ đọc database của adh, chạy lại không nhân đôi. Lời nhắn kèm lời mời kết bạn không phải tin nhắn nên không được chép; bản chép trước 23/12 lỡ có thì chạy lại lệnh là gỡ. adh chỉ có tin từ khoảng 01/12/2026.
 - **Zalo 2:** cập nhật bộ nối 2, đặt `BRIDGE_PHONE_SYNC_ENABLED=true`, chạy một lần `node src/fetch-zproto.mjs` trong container bộ nối. Ở hub đặt `HUB_PHONE_SYNC_ACCOUNTS=zalo-2` trong `infra/.env` rồi deploy lại. Sau đó người dùng bấm ở trang `/dong-bo` và bấm "Đồng bộ ngay" trên điện thoại.
 
 ## Cập nhật, lùi, gỡ, sao lưu
