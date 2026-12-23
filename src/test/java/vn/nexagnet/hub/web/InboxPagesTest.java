@@ -152,6 +152,18 @@ class InboxPagesTest {
     }
 
     @Test
+    void ưuTiênTênZaloRồiMớiTớiTênTrênĐơn() throws Exception {
+        cuộcTròChuyện(1, null, 1, "alo");
+        jdbc.sql("UPDATE identity SET order_name = 'Chị Hoa (đơn)'").update();
+        assertTrue(trang("/hop-thu/1").contains("<h1>Chị Hoa (đơn)</h1><span class=\"tk\">Zalo · Tài khoản 1 · Tên trên đơn</span>"));
+        assertTrue(trang("/hop-thu").contains("<span class=\"nhan\">Tên trên đơn</span>"));
+        jdbc.sql("UPDATE identity SET display_name = 'Hoa Nguyễn'").update();
+        String html = trang("/hop-thu/1");
+        assertTrue(html.contains("<h1>Hoa Nguyễn</h1>") && html.contains("Tên trên đơn: Chị Hoa (đơn)"));
+        assertFalse(trang("/hop-thu").contains("Tên trên đơn"));
+    }
+
+    @Test
     void lọcTheoTàiKhoảnVàSangTrang() throws Exception {
         for (int i = 1; i <= 31; i++) {
             cuộcTròChuyện(1, "Khách một " + i + ".", 1, "x");

@@ -23,11 +23,21 @@ public class InboxQueries {
     }
 
     /**
-     * {@code contact} là tên nền tảng báo, thiếu thì là "Khách" kèm số thứ tự trong hub (không bao giờ là mã Zalo); {@code named} là có tên thật.
+     * {@code contact} là tên nền tảng báo, thiếu thì tên trên đơn (adh), thiếu nữa thì là "Khách" kèm số thứ tự trong hub (không bao giờ là mã Zalo); {@code platformName} là
+     * {@code contact} do nền tảng báo; {@code orderName} là tên trên đơn, có thể null.
      * {@code snippet} null là không còn tin nào; {@code lastFromShop} là tin cuối do shop gửi.
      */
-    public record Conversation(long id, String platform, String account, String contact, boolean named, boolean needsHuman,
+    public record Conversation(long id, String platform, String account, String contact, boolean platformName, String orderName, boolean needsHuman,
                                Instant lastAt, String snippet, boolean lastFromShop) {
+
+        public boolean named() {
+            return platformName || orderName != null;
+        }
+
+        /** Tên đang hiện là tên trên đơn vì chưa biết tên nền tảng. */
+        public boolean nameFromOrder() {
+            return !platformName && orderName != null;
+        }
     }
 
     public record Message(long id, String body, Instant sentAt, boolean fromShop) {
@@ -42,7 +52,8 @@ public class InboxQueries {
     }
 
     private static final String CONVERSATION = """
-            SELECT c.id, a.platform, a.display_name AS account, COALESCE(i.display_name, 'Khách ' || i.id) AS contact, i.display_name IS NOT NULL AS named,
+            SELECT c.id, a.platform, a.display_name AS account, COALESCE(i.display_name, i.order_name, 'Khách ' || i.id) AS contact,
+                   i.display_name IS NOT NULL AS platform_name, i.order_name,
                    c.needs_human, c.last_message_at, l.snippet, COALESCE(l.from_shop, false) AS from_shop
             FROM conversation c
             JOIN channel_account a ON a.id = c.account_id
@@ -96,7 +107,7 @@ public class InboxQueries {
     private static Conversation conversation(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         var last = rs.getTimestamp("last_message_at");
         return new Conversation(rs.getLong("id"), rs.getString("platform"), rs.getString("account"), rs.getString("contact"),
-                rs.getBoolean("named"), rs.getBoolean("needs_human"), last == null ? null : last.toInstant(),
+                rs.getBoolean("platform_name"), rs.getString("order_name"), rs.getBoolean("needs_human"), last == null ? null : last.toInstant(),
                 rs.getString("snippet"), rs.getBoolean("from_shop"));
     }
 }
