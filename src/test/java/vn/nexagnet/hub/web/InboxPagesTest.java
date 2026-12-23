@@ -306,6 +306,25 @@ class InboxPagesTest {
     }
 
     @Test
+    void mởTừThôngBáoThìĐăngNhậpXongVềĐúngCuộcTròChuyện() throws Exception {
+        bậtAdh();
+        var đi = hub("/hop-thu/42");
+        assertEquals("/dang-nhap/adh", đi.getHeader("Location"));
+        Cookie nhớ = đi.getCookie(InboxPages.TARGET);
+        assertTrue(nhớ.isHttpOnly() && nhớ.getSecure());
+        Cookie c = hub("/dang-nhap/adh", nhớ).getCookie(AdhLogin.COOKIE);
+        String vào = "/dang-nhap/ve?ve=" + vé("https://hub.vidu.vn", NOW.getEpochSecond() + 60, c.getValue());
+        assertEquals("/hop-thu/42", hub(vào, c, nhớ).getHeader("Location"));
+        assertEquals("/hop-thu/42", hub(vào, c, nhớ, new Cookie(WebLogin.COOKIE, login.newSession())).getHeader("Location"));
+        for (String lạ : new String[] {"", "//la.vidu.vn", "1/../../x", "9".repeat(30)}) {
+            assertEquals("/hop-thu", hub(vào, c, new Cookie(InboxPages.TARGET, lạ)).getHeader("Location"), lạ);
+        }
+        assertEquals(0, hub("/hop-thu").getCookie(InboxPages.TARGET).getMaxAge(), "mở trang chung thì quên cuộc của lần trước");
+        var bằngMã = mvc.perform(post("/dang-nhap").param("ma", TOKEN).cookie(nhớ)).andReturn().getResponse();
+        assertEquals("/hop-thu/42", bằngMã.getHeader("Location"));
+    }
+
+    @Test
     void véSaiThìKhôngVàoVàKhôngChạyVòng() throws Exception {
         bậtAdh();
         String nonce = "a".repeat(64);

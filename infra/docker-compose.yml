@@ -19,6 +19,9 @@ services:
       HUB_ADH_URLS: ${HUB_ADH_URLS:-https://adh.tim-truyen.win,https://adh.43-134-105-89.sslip.io}
       HUB_KEEP_DAYS: ${HUB_KEEP_DAYS:-90}
       HUB_PHONE_SYNC_ACCOUNTS: ${HUB_PHONE_SYNC_ACCOUNTS:-}
+      # Báo tin khách nhắn về điện thoại: https://ntfy.sh/<tên kênh bí mật>; trống là tắt. Không ghi tên kênh vào repo.
+      HUB_NTFY_URL: ${HUB_NTFY_URL:-}
+      HUB_PUBLIC_URL: ${HUB_PUBLIC_URL:-https://hub.tim-truyen.win}
     ports:
       - "127.0.0.1:${HUB_HOST_PORT:-8082}:8080"
     # db: tới Postgres của adh. zalo: để bộ nối 1 gọi http://hub:8080 trong cùng máy.

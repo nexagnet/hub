@@ -30,7 +30,7 @@ class ControllersTest {
     void chuẩnBị() throws Exception {
         jdbc = TestDb.clean();
         JsonMapper json = JsonMapper.builder().build();
-        var service = new IngestService(jdbc);
+        var service = new IngestService(jdbc, e -> { });
         ingest = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc, "zalo-9, acc-1"), json, SECRET)).build();
         ingestTắt = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc, "zalo-9, acc-1"), json, "")).build();
         inbox = MockMvcBuilders.standaloneSetup(new InboxController(jdbc, TOKEN)).build();
