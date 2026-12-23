@@ -5,6 +5,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 umask 077
 ENV_FILE=".env"
 
+# Người dùng không thuộc nhóm docker thì chạy qua sudo không hỏi mật khẩu (như deploy.sh của adh).
+SUDO=()
+if ! command docker info >/dev/null 2>&1; then SUDO=(sudo -n); fi
+docker() { "${SUDO[@]}" env docker "$@"; }
+
 die() { echo "DỪNG: $*" >&2; exit 1; }
 
 # Container Postgres của adh, tìm theo nhãn compose (không đoán tên).
