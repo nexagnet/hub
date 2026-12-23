@@ -156,9 +156,10 @@ public class InboxPages {
                         .append(open != null && open == c.id() ? " aria-current=\"page\"" : "").append('>').append(avatar(c))
                         .append("<span class=\"ten\">").append(esc(c.contact())).append("</span>").append(shortTime(c.lastAt(), today))
                         .append("<span class=\"tin\">").append(c.snippet() == null ? "Tin đã quá hạn lưu" : (c.lastFromShop() ? "Shop: " : "") + esc(c.snippet())).append("</span>");
-                if (c.needsHuman() || (account == null && accounts.size() > 1)) {
+                if (c.needsHuman() || c.nameFromOrder() || (account == null && accounts.size() > 1)) {
                     b.append("<span class=\"phu-de\">").append(c.needsHuman() ? "<b class=\"can\">Cần người trả lời</b>" : "")
-                            .append(account == null && accounts.size() > 1 ? "<span class=\"nhan\">" + esc(c.account()) + "</span>" : "").append("</span>");
+                            .append(account == null && accounts.size() > 1 ? "<span class=\"nhan\">" + esc(c.account()) + "</span>" : "")
+                            .append(c.nameFromOrder() ? "<span class=\"nhan\">Tên trên đơn</span>" : "").append("</span>");
                 }
                 b.append("</a></li>");
             }
@@ -192,7 +193,7 @@ public class InboxPages {
         var v = new View(account, customerWrote, listPage);
         var b = new StringBuilder(topBar()).append("<div class=\"hop\">").append(list(v, id))
                 .append("<main class=\"khung\"><header class=\"dau\"><a class=\"lui\" href=\"").append(v.link("/hop-thu", null)).append("\" aria-label=\"Về danh sách\">")
-                .append(BACK_ICON).append("</a>").append(avatar(c)).append("<div><h1>").append(esc(c.contact())).append("</h1><span class=\"tk\">").append(source(c))
+                .append(BACK_ICON).append("</a>").append(avatar(c)).append("<div><h1>").append(esc(c.contact())).append("</h1><span class=\"tk\">").append(source(c)).append(nameNote(c))
                 .append("</span></div></header><div class=\"cuon\" tabindex=\"0\" role=\"region\" aria-label=\"Tin nhắn\"><div class=\"trong-cuon\">");
         if (page.more()) {
             b.append("<p class=\"trang giua\"><a href=\"").append(v.link("/hop-thu/" + id, oldestFirst.getFirst().id())).append("\">Xem tin cũ hơn</a></p>");
@@ -321,6 +322,14 @@ public class InboxPages {
 
     private static String source(InboxQueries.Conversation c) {
         return platform(c.platform()) + " · " + esc(c.account());
+    }
+
+    /** Nói rõ tên nào là tên trên đơn: đang hiện tên trên đơn, hoặc tên trên đơn khác tên nền tảng. */
+    private static String nameNote(InboxQueries.Conversation c) {
+        if (c.nameFromOrder()) {
+            return " · Tên trên đơn";
+        }
+        return c.orderName() == null || c.orderName().equalsIgnoreCase(c.contact()) ? "" : " · Tên trên đơn: " + esc(c.orderName());
     }
 
     private static String platform(String p) {
