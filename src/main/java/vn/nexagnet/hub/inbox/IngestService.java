@@ -9,8 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Lưu tin bộ nối đẩy về. Tất cả trong một giao dịch: lỗi ghi thì không lưu gì và bộ nối phải gửi lại.
- * Chống trùng theo (tài khoản, mã ngoài). Chỉ nhận tin chữ; tin shop đã gửi chỉ nhận khi là
- * tin cũ đồng bộ từ điện thoại (người dùng duyệt 23/12/2026).
+ * Chống trùng theo (tài khoản, mã ngoài). Chỉ nhận tin chữ, hai chiều: khách gửi, và
+ * tin chính tài khoản shop gửi đi (người dùng duyệt 23/12/2026).
  * Không ghi nội dung tin hay tên người vào log.
  */
 @Service
@@ -65,7 +65,7 @@ public class IngestService {
         int duplicates = 0;
         int skipped = 0;
         for (IngestRequest.Msg m : req.messages()) {
-            Parsed p = parse(m, req.isHistory());
+            Parsed p = parse(m);
             if (p == null) {
                 skipped++;
                 continue;
@@ -134,7 +134,7 @@ public class IngestService {
                                     'accountId', CAST(:acc AS bigint)))
                             """)
                     .param("ws", workspaceId)
-                    .param("type", req.isHistory() ? "message.imported" : "message.received")
+                    .param("type", req.isHistory() ? "message.imported" : p.out ? "message.sent" : "message.received")
                     .param("mid", inserted.get(0))
                     .param("conv", conversationId)
                     .param("acc", accountId)
@@ -148,11 +148,11 @@ public class IngestService {
     }
 
     /** Trả null nếu tin không được nhận ở bản này hoặc thiếu trường. */
-    private static Parsed parse(IngestRequest.Msg m, boolean history) {
+    private static Parsed parse(IngestRequest.Msg m) {
         if (m == null || !"text".equals(m.kind())) {
             return null;
         }
-        boolean out = history && "out".equals(m.direction());
+        boolean out = "out".equals(m.direction());
         IngestRequest.Sender customer = out ? m.to() : m.from();
         if (customer == null || (!out && !"in".equals(m.direction()))) {
             return null;
