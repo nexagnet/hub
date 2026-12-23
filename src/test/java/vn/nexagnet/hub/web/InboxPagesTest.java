@@ -47,6 +47,9 @@ class InboxPagesTest {
         }
     });
 
+    private static final String KHÓA = "khoa-gia-chi-de-thu-0123456789abcdef";
+    private AdhLogin adh = new AdhLogin("", "", Clock.systemUTC());
+
     @BeforeEach
     void chuẩnBị() throws Exception {
         jdbc = TestDb.clean();
@@ -54,7 +57,7 @@ class InboxPagesTest {
     }
 
     private MockMvc mvc(WebLogin l) {
-        return MockMvcBuilders.standaloneSetup(new InboxPages(new InboxQueries(jdbc), new PhoneSync(jdbc, "zalo-1"), l)).addFilters(new SecurityHeaders()).build();
+        return MockMvcBuilders.standaloneSetup(new InboxPages(new InboxQueries(jdbc), new PhoneSync(jdbc, "zalo-1"), l, adh)).addFilters(new SecurityHeaders()).build();
     }
 
     private void cuộcTròChuyện(int account, String name, int messages, String body) {
@@ -105,7 +108,7 @@ class InboxPagesTest {
         var ok = mvc.perform(post("/dang-nhap").param("ma", TOKEN).secure(true)).andReturn().getResponse();
         assertEquals(303, ok.getStatus());
         String cookie = ok.getHeader("Set-Cookie");
-        assertTrue(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict") && cookie.contains("Secure"));
+        assertTrue(cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax") && cookie.contains("Secure"));
         assertFalse(cookie.contains(TOKEN));
         assertTrue(mvc.perform(post("/dang-xuat")).andReturn().getResponse().getHeader("Set-Cookie").contains("Max-Age=0"));
     }
@@ -217,5 +220,83 @@ class InboxPagesTest {
             r.setRemoteAddr(địaChỉ);
             return r;
         })).andReturn().getResponse().getStatus();
+    }
+
+    private MockHttpServletResponse hub(String url, Cookie... cookies) throws Exception {
+        var req = get(java.net.URI.create("https://hub.vidu.vn:443" + url));
+        if (cookies.length > 0) {
+            req.cookie(cookies);
+        }
+        return mvc.perform(req).andReturn().getResponse();
+    }
+
+    private void bậtAdh() {
+        adh = new AdhLogin(KHÓA, "https://adh.khac.vn, https://adh.vidu.vn", Clock.fixed(NOW, ZoneOffset.UTC));
+        mvc = mvc(login);
+    }
+
+    private String vé(String nơi, long hạn, String nonce) {
+        return hạn + "." + AdhLogin.sign(KHÓA, nơi, String.valueOf(hạn), AdhLogin.hash(nonce));
+    }
+
+    @Test
+    void đăngNhậpBằngTàiKhoảnAdh() throws Exception {
+        bậtAdh();
+        assertEquals("/dang-nhap/adh", hub("/hop-thu").getHeader("Location"));
+        var xin = hub("/dang-nhap/adh");
+        Cookie c = xin.getCookie(AdhLogin.COOKIE);
+        assertTrue(c.isHttpOnly() && c.getSecure());
+        assertEquals("https://adh.vidu.vn/dang-nhap-hop-thu?hub=https://hub.vidu.vn&ma=" + AdhLogin.hash(c.getValue()), xin.getHeader("Location"));
+        assertEquals(c.getValue(), hub("/dang-nhap/adh", c).getCookie(AdhLogin.COOKIE).getValue(), "mở hai tab vẫn cùng một mã");
+
+        long hạn = NOW.getEpochSecond() + 60;
+        var vào = hub("/dang-nhap/ve?ve=" + vé("https://hub.vidu.vn", hạn, c.getValue()), c);
+        assertEquals("/hop-thu", vào.getHeader("Location"));
+        assertEquals(0, vào.getCookie(AdhLogin.COOKIE).getMaxAge());
+        assertEquals(200, hub("/hop-thu", vào.getCookie(WebLogin.COOKIE)).getStatus());
+    }
+
+    @Test
+    void véSaiThìKhôngVàoVàKhôngChạyVòng() throws Exception {
+        bậtAdh();
+        String nonce = "a".repeat(64);
+        long giờ = NOW.getEpochSecond();
+        Cookie c = new Cookie(AdhLogin.COOKIE, nonce);
+        String đúng = vé("https://hub.vidu.vn", giờ + 60, nonce);
+        assertEquals(303, hub("/dang-nhap/ve?ve=" + đúng, c).getStatus());
+        for (String v : new String[] {"", "x", ".", vé("https://hub.vidu.vn", giờ, nonce), vé("https://hub.vidu.vn", giờ + 9999, nonce),
+                vé("https://hub.khac.vn", giờ + 60, nonce), vé("https://hub.vidu.vn", giờ + 60, "b".repeat(64)), đúng.replaceFirst("^\\d+", "" + (giờ + 61))}) {
+            var r = hub("/dang-nhap/ve?ve=" + v, c);
+            assertEquals(401, r.getStatus(), v);
+            assertEquals(null, r.getCookie(WebLogin.COOKIE));
+        }
+        assertEquals(401, hub("/dang-nhap/ve?ve=" + đúng).getStatus(), "trình duyệt khác cầm vé thì không vào được");
+        assertEquals(401, hub("/dang-nhap/ve", c).getStatus());
+    }
+
+    @Test
+    void mãQuảnTrịVẫnLàĐườngDựPhòng() throws Exception {
+        bậtAdh();
+        String html = hub("/dang-nhap").getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(html.contains("href=\"/dang-nhap/adh\"") && html.contains("name=\"ma\""));
+        assertEquals("/dang-nhap", mvc.perform(get("/hop-thu")).andReturn().getResponse().getHeader("Location"), "địa chỉ lạ thì không sang adh");
+        adh = new AdhLogin("ngắn", "https://adh.vidu.vn", Clock.systemUTC());
+        mvc = mvc(login);
+        assertEquals("/dang-nhap", hub("/dang-nhap/adh").getHeader("Location"));
+        assertFalse(hub("/dang-nhap").getContentAsString(StandardCharsets.UTF_8).contains("/dang-nhap/adh"));
+    }
+
+    @Test
+    void biểuMẫuTừTrangKhácBịTừChối() throws Exception {
+        for (String url : new String[] {"/dang-nhap", "/dang-xuat", "/dong-bo"}) {
+            for (String nguồn : new String[] {"https://la.vidu.vn", "null", "http://hub.vidu.vn"}) {
+                var r = mvc.perform(post(java.net.URI.create("https://hub.vidu.vn:443" + url)).param("tk", "1").header("Origin", nguồn)).andReturn().getResponse();
+                assertEquals(403, r.getStatus(), url + " " + nguồn);
+            }
+        }
+        for (String nơi : new String[] {"hub.vidu.vn", "hub.1-2-3-4.vidu.io"}) {
+            var r = mvc.perform(post(java.net.URI.create("https://" + nơi + ":443/dang-nhap")).param("ma", TOKEN).header("Origin", "https://" + nơi)).andReturn().getResponse();
+            assertEquals(303, r.getStatus());
+        }
     }
 }

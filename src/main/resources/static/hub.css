@@ -32,3 +32,6 @@ nav a[aria-current] { background: var(--nhan); border-color: var(--nhan); color:
 .the h2 { margin: 0; font-size: 1.05rem; }
 .buoc { padding-left: 22px; }
 .buoc li { margin: 4px 0; }
+.nut { display: block; padding: 12px; background: var(--nhan); color: var(--the); border-radius: 10px; font-weight: 600; text-align: center; text-decoration: none; }
+.phu { margin-top: 24px; }
+.phu summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
