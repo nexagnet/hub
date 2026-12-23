@@ -7,7 +7,7 @@ import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Postgres nhúng cho test, mỗi lớp test một bản, chạy toàn bộ migration của hub. Không chạy được bằng root. */
-final class TestDb {
+public final class TestDb {
 
     private static EmbeddedPostgres pg;
 
@@ -29,7 +29,7 @@ final class TestDb {
         return pg.getPostgresDatabase();
     }
 
-    static JdbcClient clean() throws IOException {
+    public static JdbcClient clean() throws IOException {
         JdbcClient jdbc = JdbcClient.create(dataSource());
         jdbc.sql("TRUNCATE event, message, conversation, identity, channel_account RESTART IDENTITY CASCADE").update();
         return jdbc;

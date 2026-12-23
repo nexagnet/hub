@@ -14,3 +14,9 @@ jobs:
           java-version: '25'
           cache: maven
       - run: ./mvnw --batch-mode --no-transfer-progress verify
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -x infra/*.sh
+      - run: bash infra/test-setup-db.sh
