@@ -111,7 +111,7 @@ nav.loc a[aria-current] { border-color: var(--nhan); color: var(--nhan); }
 
 @media (min-width: 801px) {
     .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
-    .hop { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); }
+    .hop { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(300px, 380px) minmax(0, 1fr); }
     .cot { min-height: 0; overflow-y: auto; border-right: 1px solid var(--vien); }
     
     .lui { display: none; }
