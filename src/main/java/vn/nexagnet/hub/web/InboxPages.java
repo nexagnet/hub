@@ -125,12 +125,12 @@ public class InboxPages {
     public ResponseEntity<String> conversations(
             @CookieValue(name = WebLogin.COOKIE, required = false) String session,
             @RequestParam(name = "tk", required = false) Long account,
-            @RequestParam(name = "khach", defaultValue = "false") boolean customerWrote,
+            @RequestParam(name = "moi", defaultValue = "false") boolean everyone,
             @RequestParam(name = "trang", defaultValue = "1") int page, HttpServletRequest req) {
         if (!login.valid(session)) {
             return toLogin(req, null);
         }
-        return html(200, "Hộp thư", "app", topBar() + "<div class=\"hop\">" + list(new View(account, customerWrote, page), null)
+        return html(200, "Hộp thư", "app", topBar() + "<div class=\"hop\">" + list(new View(account, !everyone, page), null)
                 + "<main class=\"khung cho\"><p class=\"trong\">" + CHAT_ICON + "Chọn một cuộc trò chuyện để xem tin.</p></main></div>");
     }
 
@@ -148,10 +148,10 @@ public class InboxPages {
             }
             b.append("</nav>");
         }
-        b.append("<nav class=\"loc\" aria-label=\"Lọc\">").append(tab(new View(account, false, 1), "Mọi cuộc trò chuyện", !v.customerWrote()))
-                .append(tab(new View(account, true, 1), "Khách có nhắn", v.customerWrote())).append("</nav>");
+        b.append("<nav class=\"loc\" aria-label=\"Lọc\">").append(tab(new View(account, true, 1), "Khách có nhắn", v.customerWrote()))
+                .append(tab(new View(account, false, 1), "Mọi cuộc trò chuyện", !v.customerWrote())).append("</nav>");
         if (rows.items().isEmpty()) {
-            b.append("<p class=\"trong\">").append(CHAT_ICON).append(accounts.isEmpty() ? "Chưa khai báo tài khoản nào." : "Chưa có tin nào ở đây.").append("</p>");
+            b.append("<p class=\"trong\">").append(CHAT_ICON).append(accounts.isEmpty() ? "Chưa khai báo tài khoản nào." : v.customerWrote() ? "Chưa có khách nào nhắn." : "Chưa có tin nào ở đây.").append("</p>");
         } else {
             b.append("<ul class=\"ds\">");
             for (var c : rows.items()) {
@@ -182,7 +182,7 @@ public class InboxPages {
             @PathVariable long id,
             @RequestParam(name = "truoc", required = false) Long before,
             @RequestParam(name = "tk", required = false) Long account,
-            @RequestParam(name = "khach", defaultValue = "false") boolean customerWrote,
+            @RequestParam(name = "moi", defaultValue = "false") boolean everyone,
             @RequestParam(name = "trang", defaultValue = "1") int listPage, HttpServletRequest req) {
         if (!login.valid(session)) {
             return toLogin(req, id);
@@ -194,7 +194,7 @@ public class InboxPages {
         var c = found.get();
         var page = inbox.messages(id, before);
         List<InboxQueries.Message> oldestFirst = page.items().reversed();
-        var v = new View(account, customerWrote, listPage);
+        var v = new View(account, !everyone, listPage);
         var b = new StringBuilder(topBar()).append("<div class=\"hop\">").append(list(v, id))
                 .append("<main class=\"khung\"><header class=\"dau\"><a class=\"lui\" href=\"").append(v.link("/hop-thu", null)).append("\" aria-label=\"Về danh sách\">")
                 .append(BACK_ICON).append("</a>").append(avatar(c)).append("<div><h1>").append(esc(c.contact())).append("</h1><span class=\"tk\">").append(source(c)).append(nameNote(c))
@@ -354,7 +354,8 @@ public class InboxPages {
                 + "<form method=\"post\" action=\"/dang-xuat\"><button>Đăng xuất</button></form></header>";
     }
 
-    /** Cách đang xem danh sách, giữ nguyên trong mọi liên kết: tài khoản (null là mọi tài khoản), chỉ cuộc có khách nhắn, trang. */
+    /** Cách đang xem danh sách, giữ nguyên trong mọi liên kết: tài khoản (null là mọi tài khoản), chỉ cuộc có khách nhắn
+     * (mặc định, để tin tự động của shop không che tin khách), trang. */
     private record View(Long account, boolean customerWrote, int page) {
 
         View {
@@ -371,8 +372,8 @@ public class InboxPages {
             if (account != null) {
                 q.add("tk=" + account);
             }
-            if (customerWrote) {
-                q.add("khach=true");
+            if (!customerWrote) {
+                q.add("moi=true");
             }
             if (page > 1) {
                 q.add("trang=" + page);

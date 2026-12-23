@@ -107,7 +107,7 @@ class PhoneAlertTest {
             kháchNhắn(i);
         }
         sau(0);
-        assertEquals(List.of("Có tin nhắn mới|4 cuộc trò chuyện có khách nhắn. Ấn để mở hộp thư.|https://hub.vidu.vn/hop-thu?khach=true"), đãGửi);
+        assertEquals(List.of("Có tin nhắn mới|4 cuộc trò chuyện có khách nhắn. Ấn để mở hộp thư.|https://hub.vidu.vn/hop-thu"), đãGửi);
         sau(600);
         assertEquals(1, đãGửi.size());
     }

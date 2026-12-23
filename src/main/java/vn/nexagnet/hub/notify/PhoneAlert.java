@@ -79,7 +79,7 @@ public class PhoneAlert {
             due = waiting.values().stream().filter(e -> !lastSent.containsKey(e.conversationId())).toList();
         }
         if (due.size() > SEPARATE) {
-            deliver(due, "Có tin nhắn mới", due.size() + " cuộc trò chuyện có khách nhắn. Ấn để mở hộp thư.", "/hop-thu?khach=true", now);
+            deliver(due, "Có tin nhắn mới", due.size() + " cuộc trò chuyện có khách nhắn. Ấn để mở hộp thư.", "/hop-thu", now);
             return;
         }
         for (var e : due) {

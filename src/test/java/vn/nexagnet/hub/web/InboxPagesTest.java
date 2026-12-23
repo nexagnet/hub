@@ -209,11 +209,13 @@ class InboxPagesTest {
         cuộcTròChuyện(1, "Chỉ có tin mời", 1, "mời");
         cuộcTròChuyện(1, "Khách trả lời", 2, "x");
         jdbc.sql("UPDATE message SET direction = 'out', sender_kind = 'shop' WHERE body IN ('mời số 1.', 'x số 2.')").update();
-        assertTrue(trang("/hop-thu").contains("Chỉ có tin mời"));
-        String lọc = trang("/hop-thu?khach=true");
-        assertFalse(lọc.contains("Chỉ có tin mời"));
-        assertTrue(lọc.contains("Khách trả lời") && lọc.contains("href=\"/hop-thu/2?khach=true\""));
-        assertFalse(trang("/hop-thu/2?khach=true").contains("Chỉ có tin mời"));
+        String mặcĐịnh = trang("/hop-thu");
+        assertFalse(mặcĐịnh.contains("Chỉ có tin mời"));
+        assertTrue(mặcĐịnh.contains("Khách trả lời") && mặcĐịnh.contains("href=\"/hop-thu?moi=true\""));
+        String tấtCả = trang("/hop-thu?moi=true");
+        assertTrue(tấtCả.contains("Chỉ có tin mời") && tấtCả.contains("href=\"/hop-thu/2?moi=true\""));
+        assertTrue(trang("/hop-thu/2?moi=true").contains("Chỉ có tin mời"));
+        assertTrue(trang("/hop-thu/1").contains("<h1>Chỉ có tin mời</h1>"), "mở thẳng một cuộc thì không phụ thuộc bộ lọc");
     }
 
     @Test
@@ -250,7 +252,8 @@ class InboxPagesTest {
         assertTrue(trang("/dong-bo").contains("máy chủ đặt ở nước ngoài"));
         jdbc.sql("UPDATE message SET direction = 'out', sender_kind = 'shop'").update();
         assertTrue(trang("/hop-thu/1").contains("<li class=\"shop\">"));
-        assertTrue(trang("/hop-thu").contains("Shop: alo"));
+        assertTrue(trang("/hop-thu?moi=true").contains("Shop: alo"));
+        assertTrue(trang("/hop-thu").contains("Chưa có khách nào nhắn."));
     }
 
     @Test
