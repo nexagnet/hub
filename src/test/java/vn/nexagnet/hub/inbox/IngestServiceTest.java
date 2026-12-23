@@ -67,8 +67,20 @@ class IngestServiceTest {
     }
 
     @Test
-    void chỉNhậnTinĐếnDạngChữ_CácLoạiChưaDuyệtBịBỏQua() {
-        var ra = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), null, "out", "text", "mẹ trả lời",
+    void tinShopGửiTrựcTiếpVàoĐúngCuộcTròChuyệnVàGhiSựKiệnRiêng() {
+        service.ingest(yêuCầu(tin("m1", "u1", "còn không")));
+        var ra = new IngestRequest.Msg("m2", null, new IngestRequest.Sender("u1", null), "out", "text", "dạ còn ạ", "2026-12-20T10:05:00Z");
+        assertEquals(new IngestResult(1, 0, 0), service.ingest(yêuCầu(ra)));
+        assertEquals(new IngestResult(0, 1, 0), service.ingest(yêuCầu(ra)));
+        assertEquals(1, đếm("conversation"));
+        assertEquals(1, đếm("message WHERE direction = 'out' AND sender_kind = 'shop'"));
+        assertEquals(1, đếm("event WHERE type = 'message.sent'"));
+        assertEquals(1, đếm("event WHERE type = 'message.received'"));
+    }
+
+    @Test
+    void chỉNhậnTinChữ_LoạiChưaDuyệtHoặcThiếuKháchBịBỏQua() {
+        var ra = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), null, "out", "text", "thiếu người nhận",
                 "2026-12-20T10:00:00Z");
         var ảnh = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), null, "in", "image", "x",
                 "2026-12-20T10:00:00Z");
@@ -141,7 +153,5 @@ class IngestServiceTest {
         assertEquals(1, đếm("conversation"));
         assertEquals(1, đếm("message WHERE direction = 'out' AND sender_kind = 'shop'"));
         assertEquals(2, đếm("event WHERE type = 'message.imported'"));
-        assertEquals(new IngestResult(0, 0, 1), service.ingest(yêuCầu(new IngestRequest.Msg("m9", null, khách, "out", "text", "x", "2026-12-01T10:00:00Z"))),
-                "tin shop gửi ngoài lúc đồng bộ vẫn chưa được nhận");
     }
 }

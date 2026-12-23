@@ -15,12 +15,12 @@ Cấu hình qua biến môi trường: `DB_URL`, `DB_USER`, `DB_PASSWORD` (datab
 
 ## Trạng thái
 
-- Đã có: nhận tin đến dạng chữ từ bộ nối, giao diện xem tại `/hop-thu` (đăng nhập bằng mã quản trị, chỉ xem), đưa tin chữ cũ vào từ adh hoặc từ điện thoại (xem tài liệu triển khai), tự xóa nội dung tin sau 90 ngày, gói triển khai ([docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md)).
+- Đã có: nhận tin chữ hai chiều từ bộ nối (khách gửi, và tin tài khoản shop gửi đi, kể cả gõ trên điện thoại), giao diện xem tại `/hop-thu` (đăng nhập bằng mã quản trị, chỉ xem), đưa tin chữ cũ vào từ adh hoặc từ điện thoại (xem tài liệu triển khai), tự xóa nội dung tin sau 90 ngày, gói triển khai ([docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md)).
 - Chưa có: gửi trả lời, Telegram, ảnh và ghi âm. Trạng thái cài trên máy chủ ghi ở mục 10 của [docs/QUY-TAC-DUNG-VPS.md](docs/QUY-TAC-DUNG-VPS.md).
 
 ## Hộp thư: nhận tin từ bộ nối (bước 4, bản đầu)
 
-Chỉ ĐỌC: lưu tin đến dạng chữ, không gửi gì. Tin do chính tài khoản gửi, ảnh, nhãn dán, ghi âm chưa được duyệt nên bị bỏ qua (đếm ở `skipped`).
+Chỉ ĐỌC: lưu tin chữ, không gửi gì. Tin do chính tài khoản gửi được nhận từ 23/12/2026 (người dùng duyệt). Ảnh, nhãn dán, ghi âm chưa được duyệt nên bị bỏ qua (đếm ở `skipped`).
 
 | Biến môi trường | Việc |
 |---|---|
@@ -29,7 +29,7 @@ Chỉ ĐỌC: lưu tin đến dạng chữ, không gửi gì. Tin do chính tài
 | `HUB_KEEP_DAYS` | Số ngày giữ nội dung tin, mặc định 90, tối thiểu 30; 0 là không xóa. Không bao giờ xóa danh tính khách. |
 | `DB_MIGRATE_USER`, `DB_MIGRATE_PASSWORD` | Tài khoản chủ bảng để chạy migration; để trống thì dùng chung `DB_USER`. |
 
-- `POST /api/ingest/messages`: tiêu đề `X-Hub-Timestamp` (giây) và `X-Hub-Signature` = HMAC-SHA256 thập lục phân của `timestamp + "." + thân`; lệch quá 5 phút bị từ chối. Thân: `{"account":{"platform":"zalo","key":"..."},"seq":1,"messages":[{"externalId":"...","from":{"externalId":"...","name":"..."},"direction":"in","kind":"text","text":"...","sentAt":"2026-12-20T10:00:00Z"}]}`. Tối đa 200 tin mỗi lần. Trùng theo (tài khoản, mã ngoài) thì không lưu lại. Lỗi ghi thì không lưu gì (bộ nối gửi lại).
-- Đồng bộ tin cũ từ điện thoại (trang `/dong-bo`): người bấm thì hub ghi một việc, bộ nối tự đến hỏi bằng `POST /api/ingest/phone-sync/next` (200 `{"id","days"}` hoặc 204), đẩy tin qua `/messages` với `"history":true` (tin shop gửi: `"to"` thay `"from"`, `"direction":"out"`) và báo `POST /api/ingest/phone-sync/status`. Cùng cách ký. Chi tiết phía bộ nối: `docs/ZALO-BRIDGE-API.md` ở repo adh.
+- `POST /api/ingest/messages`: tiêu đề `X-Hub-Timestamp` (giây) và `X-Hub-Signature` = HMAC-SHA256 thập lục phân của `timestamp + "." + thân`; lệch quá 5 phút bị từ chối. Thân: `{"account":{"platform":"zalo","key":"..."},"seq":1,"messages":[{"externalId":"...","from":{"externalId":"...","name":"..."},"direction":"in","kind":"text","text":"...","sentAt":"2026-12-20T10:00:00Z"}]}`. Tin shop gửi đi: `"to"` (khách) thay `"from"`, `"direction":"out"`. Tối đa 200 tin mỗi lần. Trùng theo (tài khoản, mã ngoài) thì không lưu lại. Lỗi ghi thì không lưu gì (bộ nối gửi lại).
+- Đồng bộ tin cũ từ điện thoại (trang `/dong-bo`): người bấm thì hub ghi một việc, bộ nối tự đến hỏi bằng `POST /api/ingest/phone-sync/next` (200 `{"id","days"}` hoặc 204), đẩy tin qua `/messages` với `"history":true` và báo `POST /api/ingest/phone-sync/status`. Cùng cách ký. Chi tiết phía bộ nối: `docs/ZALO-BRIDGE-API.md` ở repo adh.
 - `POST /api/admin/accounts`, `GET /api/inbox/conversations`, `GET /api/inbox/conversations/{id}/messages`: cần `Authorization: Bearer <HUB_ADMIN_TOKEN>`.
 - Sổ `event` chỉ ghi mã số, không ghi nội dung tin hay tên.
