@@ -24,6 +24,10 @@ hub:
   phone-sync:
     # Tài khoản được đồng bộ tin cũ từ điện thoại, ví dụ zalo-2. zalo-1 thì chép từ adh (infra/import-adh.sh), người dùng chốt 23/12/2026.
     accounts: ${HUB_PHONE_SYNC_ACCOUNTS:}
+  notify:
+    # Báo tin khách nhắn về điện thoại qua ntfy: https://ntfy.sh/<tên kênh bí mật>. Trống là tắt. public-url là địa chỉ hộp thư mở khi ấn thông báo.
+    ntfy-url: ${HUB_NTFY_URL:}
+    public-url: ${HUB_PUBLIC_URL:}
 
 server:
   forward-headers-strategy: native

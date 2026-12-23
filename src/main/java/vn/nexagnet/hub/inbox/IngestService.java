@@ -1,8 +1,11 @@
 package vn.nexagnet.hub.inbox;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashSet;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +22,18 @@ public class IngestService {
     static final int MAX_MESSAGES = 200;
     static final int MAX_TEXT = 20_000;
     static final int MAX_ID = 200;
+    /** Bộ nối giữ tin chờ tới 7 ngày khi hub tắt; tin cũ hơn mức này không còn là tin mới để báo. */
+    static final Duration NEWS = Duration.ofHours(24);
 
     private final JdbcClient jdbc;
+    private final ApplicationEventPublisher events;
 
-    public IngestService(JdbcClient jdbc) {
+    public IngestService(JdbcClient jdbc, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
+        this.events = events;
+    }
+
+    private record Account(long id, long workspaceId, String platform, String name) {
     }
 
     /** Tài khoản không có hoặc đã tắt. */
@@ -49,21 +59,23 @@ public class IngestService {
             throw new BadRequestException("quá " + MAX_MESSAGES + " tin mỗi lần");
         }
         var account = jdbc.sql("""
-                        SELECT id, workspace_id FROM channel_account
+                        SELECT id, workspace_id, platform, display_name FROM channel_account
                         WHERE platform = :platform AND external_key = :key AND active
                         ORDER BY id LIMIT 1
                         """)
                 .param("platform", String.valueOf(req.account().platform()))
                 .param("key", String.valueOf(req.account().key()))
-                .query((rs, n) -> new long[] {rs.getLong("id"), rs.getLong("workspace_id")})
+                .query((rs, n) -> new Account(rs.getLong("id"), rs.getLong("workspace_id"), rs.getString("platform"), rs.getString("display_name")))
                 .optional()
                 .orElseThrow(UnknownAccountException::new);
-        long accountId = account[0];
-        long workspaceId = account[1];
+        long accountId = account.id();
+        long workspaceId = account.workspaceId();
 
         int stored = 0;
         int duplicates = 0;
         int skipped = 0;
+        var wrote = new LinkedHashSet<Long>();
+        Instant newsFrom = Instant.now().minus(NEWS);
         for (IngestRequest.Msg m : req.messages()) {
             Parsed p = parse(m);
             if (p == null) {
@@ -117,6 +129,9 @@ public class IngestService {
                 continue;
             }
             stored++;
+            if (!p.out && !req.isHistory() && p.sentAt.isAfter(newsFrom)) {
+                wrote.add(conversationId);
+            }
             jdbc.sql("""
                             UPDATE conversation
                             SET last_message_at = GREATEST(COALESCE(last_message_at, :sent), :sent)
@@ -140,6 +155,8 @@ public class IngestService {
                     .param("acc", accountId)
                     .update();
         }
+        // Người nghe chạy sau khi giao dịch xong, nên không báo tin chưa lưu được.
+        wrote.forEach(id -> events.publishEvent(new CustomerMessaged(id, account.platform(), account.name())));
         return new IngestResult(stored, duplicates, skipped);
     }
 

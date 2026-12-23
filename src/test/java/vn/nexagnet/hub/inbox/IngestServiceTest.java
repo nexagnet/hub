@@ -3,6 +3,7 @@ package vn.nexagnet.hub.inbox;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,11 +13,12 @@ class IngestServiceTest {
 
     private JdbcClient jdbc;
     private IngestService service;
+    private final List<Object> báo = new java.util.ArrayList<>();
 
     @BeforeEach
     void chuẩnBị() throws Exception {
         jdbc = TestDb.clean();
-        service = new IngestService(jdbc);
+        service = new IngestService(jdbc, báo::add);
         jdbc.sql("INSERT INTO channel_account (workspace_id, platform, external_key, display_name)"
                         + " VALUES (1, 'zalo', 'acc-1', 'Tài khoản 1')")
                 .update();
@@ -153,5 +155,24 @@ class IngestServiceTest {
         assertEquals(1, đếm("conversation"));
         assertEquals(1, đếm("message WHERE direction = 'out' AND sender_kind = 'shop'"));
         assertEquals(2, đếm("event WHERE type = 'message.imported'"));
+    }
+
+    private static IngestRequest.Msg tinLúc(String id, String from, Instant lúc) {
+        return new IngestRequest.Msg(id, new IngestRequest.Sender(from, "Khách"), null, "in", "text", "chào", lúc.toString());
+    }
+
+    @Test
+    void chỉBáoTinKháchVừaNhắn_MỗiCuộcMộtLần() {
+        Instant giờ = Instant.now();
+        service.ingest(yêuCầu(tinLúc("m1", "u1", giờ), tinLúc("m2", "u1", giờ), tinLúc("m3", "u2", giờ)));
+        var ids = jdbc.sql("SELECT id FROM conversation ORDER BY id").query(Long.class).list();
+        assertEquals(List.of(new CustomerMessaged(ids.get(0), "zalo", "Tài khoản 1"), new CustomerMessaged(ids.get(1), "zalo", "Tài khoản 1")), báo);
+
+        báo.clear();
+        service.ingest(yêuCầu(tinLúc("m1", "u1", giờ)));
+        service.ingest(yêuCầu(tinLúc("m4", "u1", giờ.minus(IngestService.NEWS).minusSeconds(60))));
+        service.ingest(yêuCầu(new IngestRequest.Msg("m5", null, new IngestRequest.Sender("u1", null), "out", "text", "dạ", giờ.toString())));
+        service.ingest(new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), null, List.of(tinLúc("m6", "u1", giờ)), true));
+        assertEquals(List.of(), báo, "tin trùng, tin quá cũ, tin shop gửi, tin cũ chép lại");
     }
 }

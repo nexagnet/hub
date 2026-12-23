@@ -57,6 +57,18 @@ Người dùng chốt ngày 23/12/2026: cả Zalo 1 và Zalo 2 chép từ adh (�
 7 * * * * cd ~/hub/infra && ./sync-names.sh zalo-1 1 >> sync-names.log 2>&1; ./sync-names.sh zalo-2 2 >> sync-names.log 2>&1
 ```
 
+## Báo tin khách nhắn về điện thoại
+
+Khách nhắn tin chữ thì điện thoại nhận thông báo ntfy; ấn vào là mở đúng cuộc trò chuyện (chưa đăng nhập thì đăng nhập xong vẫn về đúng chỗ đó). Bật:
+
+1. Tạo tên kênh riêng, KHÔNG dùng chung với kênh báo lỗi của adh: `echo "hop-thu-$(openssl rand -hex 12)"`.
+2. Đặt `HUB_NTFY_URL=https://ntfy.sh/<tên kênh>` vào `infra/.env`, rồi chạy `./deploy.sh <mã commit>`. Địa chỉ mở khi ấn là `HUB_PUBLIC_URL`, mặc định `https://hub.tim-truyen.win`.
+3. Trong ứng dụng ntfy trên điện thoại, thêm kênh đó và cho phép thông báo.
+
+Ai biết tên kênh đều đọc được thông báo, nên thông báo chỉ ghi tên tài khoản của shop và một liên kết có số thứ tự cuộc trò chuyện; không có nội dung tin, tên hay số điện thoại khách, không có mã đăng nhập. Tên kênh phải từ 16 ký tự, không ghi vào repo hay log.
+
+Tin đầu báo trong vài giây. Khách nhắn tiếp thì cuộc đó báo lại sau ít nhất 2 phút. Quá 3 cuộc cùng lúc thì gộp một thông báo. Không báo tin shop gửi, tin cũ chép lại, tin quá 24 giờ. ntfy lỗi thì hub thử lại, thưa dần tới 15 phút; khởi động lại hub thì thông báo đang chờ bị bỏ, tin vẫn còn trong hộp thư. Tắt: để trống `HUB_NTFY_URL` rồi deploy lại.
+
 ## Cập nhật, lùi, gỡ, sao lưu
 
 - Cập nhật: `git pull` rồi `./deploy.sh <mã commit mới>`. Script sao lưu trước; bản mới không khỏe thì tự quay về bản cũ. Migration không lùi theo.
