@@ -54,3 +54,7 @@ Người dùng chốt ngày 23/12/2026: cả Zalo 1 và Zalo 2 chép từ adh (�
 - Cập nhật: `git pull` rồi `./deploy.sh <mã commit mới>`. Script sao lưu trước; bản mới không khỏe thì tự quay về bản cũ. Migration không lùi theo.
 - Sao lưu riêng database hub: `./deploy.sh backup`, tệp nằm ở `/var/backups/hub`, giữ 14 ngày. Tệp có tin của khách, không đưa ra ngoài khi chưa mã hóa. Sao lưu hằng ngày có mã hóa và đẩy lên R2 do `infra/backup.sh` của adh làm, khi `.env` của adh có `BACKUP_EXTRA_DBS=hub`.
 - Tắt: `docker stop hub-hub-1`. adh vẫn chạy; bộ nối giữ tin chờ (tối đa 500 tin, 7 ngày) rồi đẩy lại khi hub sống.
+
+## Nghiệm thu bước Hộp thư
+
+Đạt khi ba ngày liền số tin khách gửi ở hai bên bằng nhau, 95% tin lưu trong 5 giây và hub dùng dưới 160 MB RAM. Kiểm bằng `./compare-adh.sh zalo-1 1` và `./compare-adh.sh zalo-2 <số thứ tự tài khoản 2>`: chỉ đọc, chỉ in số đếm. Ngày không có tin nào thì không tính là một ngày đạt.
