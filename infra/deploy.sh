@@ -8,7 +8,7 @@ PORT=$(env_get HUB_HOST_PORT); PORT=${PORT:-8082}
 BACKUP_DIR=${HUB_BACKUP_DIR:-/var/backups/hub}
 
 backup() {
-    mkdir -p "$BACKUP_DIR"
+    [ -d "$BACKUP_DIR" ] || mkdir -p "$BACKUP_DIR" 2>/dev/null || sudo -n install -d -m 700 -o "$(id -un)" "$BACKUP_DIR"
     local out
     out="$BACKUP_DIR/hub-$(date +%Y%m%d-%H%M%S).dump"
     docker exec "$PG" pg_dump -U crm -d hub -Fc >"$out.tmp" || { rm -f "$out.tmp"; die "sao lưu hỏng"; }
@@ -27,7 +27,8 @@ healthy() {
     return 1
 }
 
-up() { HUB_TAG="$1" docker compose --env-file "$ENV_FILE" up -d --no-build; }
+# sudo bỏ biến môi trường nên truyền HUB_TAG qua env.
+up() { "${SUDO[@]}" env HUB_TAG="$1" docker compose --env-file "$ENV_FILE" up -d --no-build; }
 
 case "${1:-}" in
 backup) PG=$(pg_container); backup ;;

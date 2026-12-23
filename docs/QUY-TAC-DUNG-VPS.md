@@ -115,6 +115,6 @@ Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m 
 | adh app | 8081 | 202 MB | ĐO 20/12 | 512m, `cpus` 1,0 (đã có mã, chưa áp) | crm; tài khoản `crm` (migration) và `adh_app` (ứng dụng, chưa bật) | đang chạy |
 | Postgres dùng chung | nội bộ | 77 MB | ĐO 20/12 | 256m | (nhiều) | đang chạy |
 | Bộ nối Zalo 1 | nội bộ | 45 MB | ĐO 20/12 | 160m | không | đang chạy |
-| hub | 8082 | 120 đến 160 MB | ƯỚC | 256m, `cpus` 1,0 | hub; tài khoản `hub_owner` (migration) và `hub_app` (ứng dụng) | có gói cài ([TRIEN-KHAI.md](TRIEN-KHAI.md)), chưa triển khai |
+| hub | 8082 | 120 đến 160 MB | ƯỚC | 256m, `cpus` 1,0 | hub; tài khoản `hub_migrate` (migration) và `hub_app` (ứng dụng) | có gói cài ([TRIEN-KHAI.md](TRIEN-KHAI.md)), chưa triển khai |
 
 Hết.

@@ -10,7 +10,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/hub
       DB_USER: hub_app
       DB_PASSWORD: ${HUB_DB_PASSWORD:?Chạy setup-db.sh trước}
-      DB_MIGRATE_USER: hub_owner
+      DB_MIGRATE_USER: hub_migrate
       DB_MIGRATE_PASSWORD: ${HUB_DB_OWNER_PASSWORD:?Chạy setup-db.sh trước}
       HUB_ADMIN_TOKEN: ${HUB_ADMIN_TOKEN:?Chạy setup-db.sh trước}
       HUB_INGEST_SECRET: ${HUB_INGEST_SECRET:?Chạy setup-db.sh trước}

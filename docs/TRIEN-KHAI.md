@@ -1,6 +1,6 @@
 # Cài hub lên máy đang chạy adh
 
-Hub dùng Postgres của adh nhưng với database `hub` và hai tài khoản riêng: `hub_owner` (chỉ chạy migration) và `hub_app` (chỉ đọc ghi dữ liệu). Không lệnh nào dưới đây sửa container, cấu hình hay database của adh. Làm ngoài khung giờ gửi 08:00 đến 22:00.
+Hub dùng Postgres của adh nhưng với database `hub` và hai tài khoản riêng: `hub_migrate` (chỉ chạy migration) và `hub_app` (chỉ đọc ghi dữ liệu). Không lệnh nào dưới đây sửa container, cấu hình hay database của adh. Làm ngoài khung giờ gửi 08:00 đến 22:00.
 
 ## Trước khi cài
 
@@ -15,6 +15,8 @@ git clone https://github.com/nexagnet/hub ~/hub && cd ~/hub/infra
 ./deploy.sh <mã commit đầy đủ>        # cài, chờ khỏe, in RAM đang dùng
 ./deploy.sh account zalo-1 "Zalo 1"   # khai báo tài khoản kênh; tên tự đặt, không dùng mã Zalo
 ```
+
+Nếu tài khoản `hub_app` hay `hub_migrate` đã có sẵn, `setup-db.sh` dừng lại; khi chắc chưa ai dùng thì chạy `./setup-db.sh --adopt` để đặt mật khẩu mới.
 
 Kiểm: `curl http://127.0.0.1:8082/healthz` trả `ok`.
 
