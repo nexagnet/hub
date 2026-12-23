@@ -23,12 +23,12 @@ class IngestServiceTest {
     }
 
     private static IngestRequest.Msg tin(String id, String from, String text) {
-        return new IngestRequest.Msg(id, new IngestRequest.Sender(from, "Khách " + from), "in", "text", text,
+        return new IngestRequest.Msg(id, new IngestRequest.Sender(from, "Khách " + from), null, "in", "text", text,
                 "2026-12-20T10:00:00Z");
     }
 
     private IngestRequest yêuCầu(IngestRequest.Msg... msgs) {
-        return new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), 7L, List.of(msgs));
+        return new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), 7L, List.of(msgs), null);
     }
 
     private int đếm(String bảng) {
@@ -61,16 +61,16 @@ class IngestServiceTest {
                         + " VALUES (1, 'zalo', 'acc-2', 'Tài khoản 2')")
                 .update();
         service.ingest(yêuCầu(tin("m1", "u1", "Chào")));
-        service.ingest(new IngestRequest(new IngestRequest.Account("zalo", "acc-2"), 1L, List.of(tin("m1", "u1", "Chào"))));
+        service.ingest(new IngestRequest(new IngestRequest.Account("zalo", "acc-2"), 1L, List.of(tin("m1", "u1", "Chào")), null));
         assertEquals(2, đếm("message"));
         assertEquals(2, đếm("identity"));
     }
 
     @Test
     void chỉNhậnTinĐếnDạngChữ_CácLoạiChưaDuyệtBịBỏQua() {
-        var ra = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), "out", "text", "mẹ trả lời",
+        var ra = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), null, "out", "text", "mẹ trả lời",
                 "2026-12-20T10:00:00Z");
-        var ảnh = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), "in", "image", "x",
+        var ảnh = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), null, "in", "image", "x",
                 "2026-12-20T10:00:00Z");
         IngestResult r = service.ingest(yêuCầu(ra, ảnh, tin("m3", "u1", "Chữ")));
         assertEquals(new IngestResult(1, 0, 2), r);
@@ -81,7 +81,7 @@ class IngestServiceTest {
     void tinThiếuTrườngHoặcSaiGiờBịBỏQua() {
         var rỗng = tin("m1", "u1", "   ");
         var thiếuMã = tin(" ", "u1", "Chữ");
-        var saiGiờ = new IngestRequest.Msg("m3", new IngestRequest.Sender("u1", "A"), "in", "text", "Chữ", "hôm qua");
+        var saiGiờ = new IngestRequest.Msg("m3", new IngestRequest.Sender("u1", "A"), null, "in", "text", "Chữ", "hôm qua");
         var quáDài = tin("m4", "u1", "x".repeat(IngestService.MAX_TEXT + 1));
         IngestResult r = service.ingest(yêuCầu(rỗng, thiếuMã, saiGiờ, quáDài));
         assertEquals(new IngestResult(0, 0, 4), r);
@@ -90,7 +90,7 @@ class IngestServiceTest {
 
     @Test
     void tàiKhoảnLạHoặcĐãTắtBịTừChối() {
-        var lạ = new IngestRequest(new IngestRequest.Account("zalo", "không-có"), 1L, List.of(tin("m1", "u1", "x")));
+        var lạ = new IngestRequest(new IngestRequest.Account("zalo", "không-có"), 1L, List.of(tin("m1", "u1", "x")), null);
         assertThrows(IngestService.UnknownAccountException.class, () -> service.ingest(lạ));
         jdbc.sql("UPDATE channel_account SET active = false").update();
         assertThrows(IngestService.UnknownAccountException.class, () -> service.ingest(yêuCầu(tin("m1", "u1", "x"))));
@@ -102,7 +102,7 @@ class IngestServiceTest {
         for (int i = 0; i <= IngestService.MAX_MESSAGES; i++) {
             nhiều.add(tin("m" + i, "u1", "x"));
         }
-        var req = new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), 1L, nhiều);
+        var req = new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), 1L, nhiều, null);
         assertThrows(IngestService.BadRequestException.class, () -> service.ingest(req));
         assertEquals(0, đếm("message"));
     }
@@ -118,9 +118,9 @@ class IngestServiceTest {
 
     @Test
     void thờiĐiểmTinMớiNhấtLàLastMessageAt() {
-        var cũ = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), "in", "text", "cũ",
+        var cũ = new IngestRequest.Msg("m1", new IngestRequest.Sender("u1", "A"), null, "in", "text", "cũ",
                 "2026-12-19T10:00:00Z");
-        var mới = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), "in", "text", "mới",
+        var mới = new IngestRequest.Msg("m2", new IngestRequest.Sender("u1", "A"), null, "in", "text", "mới",
                 "2026-12-20T10:00:00Z");
         service.ingest(yêuCầu(mới));
         service.ingest(yêuCầu(cũ));
@@ -128,5 +128,20 @@ class IngestServiceTest {
                 .query(String.class)
                 .single();
         assertEquals("2026-12-20", t);
+    }
+
+    @Test
+    void tinCũTừĐiệnThoạiLấyHaiChiềuVàGhiSựKiệnRiêng() {
+        var khách = new IngestRequest.Sender("u1", null);
+        var ra = new IngestRequest.Msg("m1", null, khách, "out", "text", "dạ còn ạ", "2026-12-01T10:00:00Z");
+        var thiếuKhách = new IngestRequest.Msg("m2", khách, null, "out", "text", "x", "2026-12-01T10:00:00Z");
+        var req = new IngestRequest(new IngestRequest.Account("zalo", "acc-1"), null, List.of(ra, thiếuKhách, tin("m3", "u1", "còn không")), true);
+        assertEquals(new IngestResult(2, 0, 1), service.ingest(req));
+        assertEquals(new IngestResult(0, 2, 1), service.ingest(req));
+        assertEquals(1, đếm("conversation"));
+        assertEquals(1, đếm("message WHERE direction = 'out' AND sender_kind = 'shop'"));
+        assertEquals(2, đếm("event WHERE type = 'message.imported'"));
+        assertEquals(new IngestResult(0, 0, 1), service.ingest(yêuCầu(new IngestRequest.Msg("m9", null, khách, "out", "text", "x", "2026-12-01T10:00:00Z"))),
+                "tin shop gửi ngoài lúc đồng bộ vẫn chưa được nhận");
     }
 }

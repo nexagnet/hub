@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
 import vn.nexagnet.hub.inbox.InboxQueries;
+import vn.nexagnet.hub.inbox.PhoneSync;
 
 /**
- * Giao diện xem hộp thư: HTML dựng ở máy chủ, ưu tiên điện thoại, không script. CHỈ XEM, không có nút gửi.
+ * Giao diện xem hộp thư: HTML dựng ở máy chủ, ưu tiên điện thoại, không script. CHỈ XEM, không có nút gửi;
+ * nút duy nhất làm việc gì đó là "Đồng bộ tin cũ" (chỉ đọc tin từ điện thoại).
  * Mọi chữ lấy từ cơ sở dữ liệu đều qua esc vì nội dung tin là của người ngoài viết.
  */
 @RestController
@@ -34,10 +36,12 @@ public class InboxPages {
     private static final int MAX_PAGE = 1000;
 
     private final InboxQueries inbox;
+    private final PhoneSync phoneSync;
     private final WebLogin login;
 
-    public InboxPages(InboxQueries inbox, WebLogin login) {
+    public InboxPages(InboxQueries inbox, PhoneSync phoneSync, WebLogin login) {
         this.inbox = inbox;
+        this.phoneSync = phoneSync;
         this.login = login;
     }
 
@@ -79,7 +83,7 @@ public class InboxPages {
         int p = Math.max(1, Math.min(page, MAX_PAGE));
         var accounts = inbox.accounts();
         var rows = inbox.conversations(account, p);
-        var b = new StringBuilder("<header><h1>Hộp thư</h1><form method=\"post\" action=\"/dang-xuat\"><button>Đăng xuất</button></form></header>");
+        var b = new StringBuilder("<header><h1>Hộp thư</h1><a href=\"/dong-bo\">Đồng bộ tin cũ</a><form method=\"post\" action=\"/dang-xuat\"><button>Đăng xuất</button></form></header>");
         if (accounts.size() > 1) {
             b.append("<nav aria-label=\"Tài khoản\">").append(tab("/hop-thu", "Tất cả", account == null));
             for (var a : accounts) {
@@ -131,15 +135,84 @@ public class InboxPages {
         }
         b.append("<ol class=\"chat\">");
         for (var m : oldestFirst) {
-            b.append("<li><p>").append(esc(m.body())).append("</p><time>").append(time(m.sentAt())).append("</time></li>");
+            b.append(m.fromShop() ? "<li class=\"shop\"><span class=\"tk\">Shop</span><p>" : "<li><p>").append(esc(m.body())).append("</p><time>").append(time(m.sentAt())).append("</time></li>");
         }
         b.append("</ol>");
         if (before != null) {
             b.append("<p class=\"trang\"><a href=\"/hop-thu/").append(id).append("\">Về tin mới nhất</a></p>");
         }
-        b.append("<p class=\"ghi\">Trang này chỉ để xem và chỉ có tin chữ khách gửi tới. Muốn trả lời, hãy mở ứng dụng ")
+        b.append("<p class=\"ghi\">Trang này chỉ để xem và chỉ có tin chữ. Tin shop gửi chỉ có trong phần đồng bộ từ điện thoại. Muốn trả lời, hãy mở ứng dụng ")
                 .append(platform(c.platform())).append(".</p></main>");
         return html(200, c.contact(), b.toString());
+    }
+
+    @GetMapping("/dong-bo")
+    public ResponseEntity<String> syncPage(@CookieValue(name = WebLogin.COOKIE, required = false) String session) {
+        if (!login.valid(session)) {
+            return redirect("/dang-nhap", null);
+        }
+        var b = new StringBuilder("<header><a href=\"/hop-thu\">Hộp thư</a><div><h1>Đồng bộ tin cũ</h1></div></header><main>"
+                + "<p>Lấy tin chữ trong 90 ngày gần nhất giữa shop và khách đã được mời, cả hai chiều. Không gửi gì cho khách.</p>"
+                + "<ol class=\"buoc\"><li>Mở sẵn ứng dụng Zalo trên điện thoại đang đăng nhập đúng tài khoản đó.</li><li>Bấm nút bên dưới.</li>"
+                + "<li>Trên điện thoại, bấm <b>Đồng bộ ngay</b>. Có thể phải bấm vài lần.</li></ol>");
+        boolean running = false;
+        for (var a : inbox.accounts()) {
+            if (!"zalo".equals(a.platform())) {
+                continue;
+            }
+            var run = phoneSync.latest(a.id());
+            boolean active = run.isPresent() && run.get().active();
+            running |= active;
+            b.append("<section class=\"the\"><h2>").append(esc(a.name())).append("</h2><p role=\"status\">").append(run.map(InboxPages::syncState).orElse("Chưa đồng bộ lần nào."))
+                    .append("</p>").append(active ? "" : "<form method=\"post\" action=\"/dong-bo\"><input type=\"hidden\" name=\"tk\" value=\"" + a.id()
+                            + "\"><button>Đồng bộ tin cũ</button></form>").append("</section>");
+        }
+        b.append("<p class=\"trang\"><a href=\"/dong-bo\">").append(running ? "Trang tự cập nhật mỗi 10 giây" : "Xem lại trạng thái").append("</a></p>")
+                .append("<p class=\"ghi\">Mỗi tài khoản cách nhau ít nhất 10 phút giữa hai lần bấm.</p></main>");
+        var page = html(200, "Đồng bộ tin cũ", b.toString());
+        return running ? ResponseEntity.status(200).headers(page.getHeaders()).header("Refresh", "10").body(page.getBody()) : page;
+    }
+
+    /** Cookie SameSite=Strict nên trang ngoài không bấm hộ được. */
+    @PostMapping("/dong-bo")
+    public ResponseEntity<String> startSync(@CookieValue(name = WebLogin.COOKIE, required = false) String session, @RequestParam("tk") long account) {
+        if (!login.valid(session)) {
+            return redirect("/dang-nhap", null);
+        }
+        if (!phoneSync.request(account)) {
+            return html(409, "Chưa đồng bộ được", "<main><p>Tài khoản này đang đồng bộ hoặc vừa bấm chưa đủ 10 phút.</p><p><a href=\"/dong-bo\">Quay lại</a></p></main>");
+        }
+        return redirect("/dong-bo", null);
+    }
+
+    private static String syncState(PhoneSync.Run r) {
+        String text = switch (r.status()) {
+            case "requested" -> "Đang chờ bộ nối nhận việc (khoảng 20 giây).";
+            case "running", "waiting_phone" -> "<b class=\"can\">Mở Zalo trên điện thoại và bấm Đồng bộ ngay.</b>";
+            case "receiving" -> "Điện thoại đang chuyển tin.";
+            case "done" -> "Đã xong" + (r.chats() == null ? "." : ", " + r.chats() + " cuộc trò chuyện.");
+            default -> "<span class=\"loi\">" + esc(syncError(r.error())) + "</span>";
+        };
+        return text + (r.received() > 0 ? " Đã nhận " + r.received() + " tin." : "") + " <time>" + time(r.updatedAt()) + "</time>";
+    }
+
+    private static String syncError(String code) {
+        String c = code == null ? "" : code;
+        if (c.startsWith("ZALO_TU_CHOI")) {
+            return "Zalo không cho đồng bộ qua bộ nối này, có thể vì máy chủ đặt ở nước ngoài (" + c + ").";
+        }
+        return switch (c) {
+            case "TU_CHOI" -> "Trên điện thoại đã bấm từ chối.";
+            case "HET_GIO_CHO_BAM" -> "Quá 5 phút chưa ai bấm Đồng bộ ngay trên điện thoại, hoặc Zalo không hiện thông báo.";
+            case "DIEN_THOAI_BAN" -> "Điện thoại đang bận đồng bộ việc khác.";
+            case "DIEN_THOAI_HET_CHO" -> "Điện thoại sắp hết bộ nhớ.";
+            case "DIEN_THOAI_DANG_XUAT" -> "Điện thoại đã đăng xuất tài khoản này.";
+            case "DIEN_THOAI_IM_LANG" -> "Điện thoại ngừng chuyển giữa chừng. Hãy giữ Zalo mở trên màn hình rồi bấm lại.";
+            case "BO_NOI_IM_LANG" -> "Bộ nối không nhận việc: chưa bật đồng bộ, đang dừng hoặc mất kết nối.";
+            case "MAT_KET_NOI" -> "Bộ nối mất kết nối với Zalo giữa chừng.";
+            case "THIEU_THU_VIEN" -> "Bộ nối chưa cài thư viện đồng bộ.";
+            default -> "Đồng bộ bị lỗi (" + c + ").";
+        };
     }
 
     private static String loginForm(String error) {

@@ -31,7 +31,7 @@ public final class TestDb {
 
     public static JdbcClient clean() throws IOException {
         JdbcClient jdbc = JdbcClient.create(dataSource());
-        jdbc.sql("TRUNCATE event, message, conversation, identity, channel_account RESTART IDENTITY CASCADE").update();
+        jdbc.sql("TRUNCATE phone_sync, event, message, conversation, identity, channel_account RESTART IDENTITY CASCADE").update();
         return jdbc;
     }
 }
