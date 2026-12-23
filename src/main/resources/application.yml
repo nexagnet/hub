@@ -9,6 +9,14 @@ spring:
       # Postgres dùng chung nhiều dự án, tổng kết nối chỉ 20: mỗi dự án tối đa 4.
       maximum-pool-size: 4
       minimum-idle: 1
+  flyway:
+    # Migration chạy bằng tài khoản chủ bảng riêng (hub_owner); ứng dụng chỉ đọc ghi dữ liệu (hub_app). Để trống thì dùng chung một tài khoản.
+    user: ${DB_MIGRATE_USER:${DB_USER:hub}}
+    password: ${DB_MIGRATE_PASSWORD:${DB_PASSWORD:}}
+
+hub:
+  # Số ngày giữ nội dung tin; 0 là không xóa.
+  keep-days: ${HUB_KEEP_DAYS:90}
 
 server:
   forward-headers-strategy: native
