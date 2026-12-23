@@ -2,13 +2,15 @@
 # ./deploy.sh <mã commit đầy đủ>        cài hoặc cập nhật hub; hỏng thì tự quay về bản trước
 # ./deploy.sh backup                    sao lưu database hub vào /var/backups/hub
 # ./deploy.sh account zalo-1 "Tên"      khai báo một tài khoản kênh (tên tự đặt, không phải mã Zalo)
+# shellcheck source=infra/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 PORT=$(env_get HUB_HOST_PORT); PORT=${PORT:-8082}
 BACKUP_DIR=${HUB_BACKUP_DIR:-/var/backups/hub}
 
 backup() {
     mkdir -p "$BACKUP_DIR"
-    local out="$BACKUP_DIR/hub-$(date +%Y%m%d-%H%M%S).dump"
+    local out
+    out="$BACKUP_DIR/hub-$(date +%Y%m%d-%H%M%S).dump"
     docker exec "$PG" pg_dump -U crm -d hub -Fc >"$out.tmp" || { rm -f "$out.tmp"; die "sao lưu hỏng"; }
     mv "$out.tmp" "$out"
     find "$BACKUP_DIR" -name 'hub-*.dump' -mtime +14 -delete
@@ -30,7 +32,8 @@ up() { HUB_TAG="$1" docker compose --env-file "$ENV_FILE" up -d --no-build; }
 case "${1:-}" in
 backup) PG=$(pg_container); backup ;;
 account)
-    [[ "${2:-}" =~ ^[a-z0-9-]{1,50}$ ]] && ! [[ "$2" =~ ^[0-9]{10,}$ ]] || die "tên tài khoản phải ngắn như zalo-1, không phải mã Zalo"
+    # Phải bắt đầu bằng tên kênh, nên mã Zalo (toàn số) không lọt.
+    [[ "${2:-}" =~ ^[a-z]+-[a-z0-9-]{1,40}$ ]] || die "tên tài khoản phải ngắn như zalo-1, không phải mã Zalo"
     [ -n "${3:-}" ] || die "thiếu tên hiển thị"
     body=$(python3 -I -c 'import json,sys; print(json.dumps({"platform": sys.argv[1].split("-")[0], "key": sys.argv[1], "displayName": sys.argv[2]}))' "$2" "$3")
     code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$body" \

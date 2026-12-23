@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # Hàm dùng chung cho các script triển khai hub. Không in mật khẩu.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

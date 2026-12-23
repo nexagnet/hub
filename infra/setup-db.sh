@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Tạo database "hub" và hai tài khoản riêng trong Postgres của adh, sinh mật khẩu vào infra/.env (quyền 600).
 # Chạy lại nhiều lần an toàn: không xóa gì, giữ mật khẩu đã có. KHÔNG đụng database của adh.
+# shellcheck source=infra/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# shellcheck disable=SC2034  # dùng trong pg_sql của common.sh
 PG=$(pg_container)
 
 touch "$ENV_FILE"; chmod 600 "$ENV_FILE"
