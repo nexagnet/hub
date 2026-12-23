@@ -1,0 +1,18 @@
+# Bộ đệm webhook của hộp thư chung. Triển khai: xem README.md.
+# Bí mật (HUB_INGEST_SECRET, TELEGRAM_BOTS) đặt bằng `wrangler secret put`, KHÔNG ghi vào tệp này.
+name = "hub-webhook-buffer"
+main = "src/index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hub-webhook-buffer"
+database_id = "DIEN-SAU-KHI-CHAY-wrangler-d1-create"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+HUB_URL = "https://hub.tim-truyen.win"
+TTL_DAYS = "7"
