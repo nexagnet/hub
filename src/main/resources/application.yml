@@ -17,6 +17,9 @@ spring:
 hub:
   # Số ngày giữ nội dung tin; 0 là không xóa.
   keep-days: ${HUB_KEEP_DAYS:90}
+  phone-sync:
+    # Tài khoản được đồng bộ tin cũ từ điện thoại, ví dụ zalo-2. zalo-1 thì chép từ adh (infra/import-adh.sh), người dùng chốt 23/12/2026.
+    accounts: ${HUB_PHONE_SYNC_ACCOUNTS:}
 
 server:
   forward-headers-strategy: native

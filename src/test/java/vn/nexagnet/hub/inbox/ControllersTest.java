@@ -31,8 +31,8 @@ class ControllersTest {
         jdbc = TestDb.clean();
         JsonMapper json = JsonMapper.builder().build();
         var service = new IngestService(jdbc);
-        ingest = MockMvcBuilders.standaloneSetup(new IngestController(service, json, SECRET)).build();
-        ingestTắt = MockMvcBuilders.standaloneSetup(new IngestController(service, json, "")).build();
+        ingest = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc, "zalo-9, acc-1"), json, SECRET)).build();
+        ingestTắt = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc, "zalo-9, acc-1"), json, "")).build();
         inbox = MockMvcBuilders.standaloneSetup(new InboxController(jdbc, TOKEN)).build();
         inboxTắt = MockMvcBuilders.standaloneSetup(new InboxController(jdbc, "")).build();
     }
@@ -42,7 +42,11 @@ class ControllersTest {
     }
 
     private int gửi(MockMvc mvc, String body, String secret, String timestamp) throws Exception {
-        var req = post("/api/ingest/messages").contentType(MediaType.APPLICATION_JSON)
+        return gửi(mvc, "messages", body, secret, timestamp).getStatus();
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse gửi(MockMvc mvc, String đường, String body, String secret, String timestamp) throws Exception {
+        var req = post("/api/ingest/" + đường).contentType(MediaType.APPLICATION_JSON)
                 .content(body.getBytes(StandardCharsets.UTF_8));
         if (timestamp != null) {
             req.header("X-Hub-Timestamp", timestamp);
@@ -50,7 +54,7 @@ class ControllersTest {
         if (secret != null) {
             req.header("X-Hub-Signature", Signature.sign(secret, timestamp, body.getBytes(StandardCharsets.UTF_8)));
         }
-        return mvc.perform(req).andReturn().getResponse().getStatus();
+        return mvc.perform(req).andReturn().getResponse();
     }
 
     private static final String BODY = """
@@ -130,5 +134,39 @@ class ControllersTest {
                         .header("Authorization", "Bearer " + TOKEN))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertTrue(tin.contains("Chào shop"), tin);
+    }
+
+    @Test
+    void đồngBộTinCũ_GiaoViệcMộtLần_ĐếmTin_BáoXong() throws Exception {
+        tạoTàiKhoản();
+        var sync = new PhoneSync(jdbc, "zalo-9, acc-1");
+        String ai = "{\"account\":{\"platform\":\"zalo\",\"key\":\"acc-1\"}";
+        assertEquals(401, gửi(ingest, "phone-sync/next", ai + "}", "sai", ts()).getStatus());
+        assertEquals(204, gửi(ingest, "phone-sync/next", ai + "}", SECRET, ts()).getStatus());
+        assertTrue(sync.request(1));
+        assertEquals(false, sync.request(1));
+        assertEquals("{\"id\":1,\"days\":90}", gửi(ingest, "phone-sync/next", ai + "}", SECRET, ts()).getContentAsString());
+        assertEquals(204, gửi(ingest, "phone-sync/next", ai + "}", SECRET, ts()).getStatus());
+        assertEquals(200, gửi(ingest, BODY.replaceFirst("\"seq\":3", "\"history\":true"), SECRET, ts()));
+        assertEquals(1, sync.latest(1).orElseThrow().received());
+        assertEquals(400, gửi(ingest, "phone-sync/status", ai + ",\"id\":1,\"status\":\"requested\"}", SECRET, ts()).getStatus());
+        assertEquals(400, gửi(ingest, "phone-sync/status", ai + ",\"id\":1,\"status\":\"failed\",\"error\":\"<b>\"}", SECRET, ts()).getStatus());
+        assertEquals(200, gửi(ingest, "phone-sync/status", ai + ",\"id\":1,\"status\":\"done\",\"received\":1,\"chats\":1}", SECRET, ts()).getStatus());
+        assertEquals(200, gửi(ingest, "phone-sync/status", ai + ",\"id\":1,\"status\":\"receiving\"}", SECRET, ts()).getStatus());
+        assertEquals("done", sync.latest(1).orElseThrow().status(), "đã xong thì báo muộn không đổi lại");
+        assertEquals(false, sync.request(1), "chưa đủ 10 phút");
+    }
+
+    @Test
+    void đồngBộTinCũ_BộNốiImLặngThìCoiLàHỏngVàBấmLạiĐược() {
+        tạoTàiKhoản();
+        var sync = new PhoneSync(jdbc, "zalo-9, acc-1");
+        assertTrue(sync.request(1));
+        jdbc.sql("UPDATE phone_sync SET created_at = now() - interval '21 minutes', updated_at = now() - interval '21 minutes'").update();
+        assertEquals("BO_NOI_IM_LANG", sync.latest(1).orElseThrow().error());
+        assertTrue(sync.request(1));
+        assertEquals(false, sync.request(999));
+        assertEquals(false, new PhoneSync(jdbc, "").request(1), "không bật thì không ghi việc");
+        assertEquals(0, new PhoneSync(jdbc, "").accounts().size());
     }
 }

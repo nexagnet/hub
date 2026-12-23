@@ -5,7 +5,10 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +25,16 @@ public class WebLogin {
     static final String COOKIE = "hub_phien";
     static final Duration TTL = Duration.ofDays(30);
     static final int MIN_TOKEN = 24;
+
+    static final int MAX_FAILURES = 5;
+    static final Duration LOCK = Duration.ofMinutes(15);
+    private static final int MAX_TRACKED = 1000;
+
+    /** Số lần sai gần đây theo địa chỉ mạng; chỉ trong bộ nhớ, có trần để không ai làm đầy RAM. */
+    private record Failures(int count, Instant last) {
+    }
+
+    private final Map<String, Failures> failures = new LinkedHashMap<>();
 
     private final String token;
     private final Clock clock;
@@ -42,6 +55,22 @@ public class WebLogin {
 
     boolean correct(String given) {
         return enabled() && given != null && same(token, given.trim());
+    }
+
+    /** Đã sai {@value #MAX_FAILURES} lần và chưa qua thời gian khóa kể từ lần sai cuối. */
+    synchronized boolean blocked(String address) {
+        Failures f = failures.get(address);
+        return f != null && f.count >= MAX_FAILURES && f.last.plus(LOCK).isAfter(clock.instant());
+    }
+
+    synchronized void failed(String address) {
+        Instant now = clock.instant();
+        Failures f = failures.remove(address);
+        int before = f != null && f.last.plus(LOCK).isAfter(now) ? f.count : 0;
+        if (failures.size() >= MAX_TRACKED) {
+            failures.remove(failures.keySet().iterator().next());
+        }
+        failures.put(address, new Failures(before + 1, now));
     }
 
     String newSession() {

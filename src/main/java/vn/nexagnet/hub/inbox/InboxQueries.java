@@ -27,7 +27,7 @@ public class InboxQueries {
                                Instant lastAt, String snippet) {
     }
 
-    public record Message(long id, String body, Instant sentAt) {
+    public record Message(long id, String body, Instant sentAt, boolean fromShop) {
     }
 
     /** Một trang; {@code more} là còn trang cũ hơn. */
@@ -41,7 +41,7 @@ public class InboxQueries {
     private static final String CONVERSATION = """
             SELECT c.id, a.platform, a.display_name AS account, COALESCE(i.display_name, 'Khách ' || i.id) AS contact,
                    c.needs_human, c.last_message_at,
-                   left((SELECT m.body FROM message m WHERE m.conversation_id = c.id
+                   left((SELECT CASE WHEN m.direction = 'out' THEN 'Shop: ' ELSE '' END || m.body FROM message m WHERE m.conversation_id = c.id
                          ORDER BY m.sent_at DESC, m.id DESC LIMIT 1), 120) AS snippet
             FROM conversation c
             JOIN channel_account a ON a.id = c.account_id
@@ -75,7 +75,7 @@ public class InboxQueries {
     /** Tin mới nhất trước; {@code before} là mã tin: chỉ lấy tin cũ hơn tin đó (null là từ tin mới nhất). */
     public Page<Message> messages(long conversationId, Long before) {
         return Page.of(jdbc.sql("""
-                        SELECT id, body, sent_at FROM message
+                        SELECT id, body, sent_at, direction = 'out' FROM message
                         WHERE conversation_id = :conv
                           AND (CAST(:before AS bigint) IS NULL OR (sent_at, id) < (
                                SELECT b.sent_at, b.id FROM message b WHERE b.id = :before AND b.conversation_id = :conv))
@@ -84,7 +84,7 @@ public class InboxQueries {
                 .param("conv", conversationId)
                 .param("before", before)
                 .param("n", MESSAGES_PER_PAGE + 1)
-                .query((rs, n) -> new Message(rs.getLong(1), rs.getString(2), rs.getTimestamp(3).toInstant()))
+                .query((rs, n) -> new Message(rs.getLong(1), rs.getString(2), rs.getTimestamp(3).toInstant(), rs.getBoolean(4)))
                 .list(), MESSAGES_PER_PAGE);
     }
 

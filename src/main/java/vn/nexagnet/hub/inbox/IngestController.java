@@ -1,6 +1,7 @@
 package vn.nexagnet.hub.inbox;
 
 import java.time.Instant;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,13 +25,19 @@ public class IngestController {
     static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
 
     private final IngestService service;
+    private final PhoneSync phoneSync;
     private final JsonMapper json;
     private final String secret;
 
-    public IngestController(IngestService service, JsonMapper json, @Value("${hub.ingest.secret:}") String secret) {
+    public IngestController(IngestService service, PhoneSync phoneSync, JsonMapper json, @Value("${hub.ingest.secret:}") String secret) {
         this.service = service;
+        this.phoneSync = phoneSync;
         this.json = json;
         this.secret = secret;
+    }
+
+    /** Thân yêu cầu của hai đường đồng bộ tin cũ. */
+    record SyncBody(IngestRequest.Account account, Long id, String status, Integer received, Integer chats, String error) {
     }
 
     @PostMapping(value = "/messages", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -38,6 +45,42 @@ public class IngestController {
             @RequestHeader(name = "X-Hub-Timestamp", required = false) String timestamp,
             @RequestHeader(name = "X-Hub-Signature", required = false) String signature,
             @RequestBody byte[] body) {
+        return signed(timestamp, signature, body, IngestRequest.class, req -> {
+            IngestResult r = service.ingest(req);
+            if (req.isHistory()) {
+                phoneSync.progress(req.account(), r.stored() + r.duplicates());
+            }
+            return ResponseEntity.ok(r);
+        });
+    }
+
+    /** Bộ nối hỏi có ai bấm "Đồng bộ tin cũ" không: 200 kèm việc, hoặc 204. */
+    @PostMapping(value = "/phone-sync/next", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> nextSync(
+            @RequestHeader(name = "X-Hub-Timestamp", required = false) String timestamp,
+            @RequestHeader(name = "X-Hub-Signature", required = false) String signature,
+            @RequestBody byte[] body) {
+        return signed(timestamp, signature, body, SyncBody.class, req -> {
+            var job = phoneSync.next(req.account());
+            return job.isPresent() ? ResponseEntity.ok(job.get()) : ResponseEntity.noContent().build();
+        });
+    }
+
+    @PostMapping(value = "/phone-sync/status", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> syncStatus(
+            @RequestHeader(name = "X-Hub-Timestamp", required = false) String timestamp,
+            @RequestHeader(name = "X-Hub-Signature", required = false) String signature,
+            @RequestBody byte[] body) {
+        return signed(timestamp, signature, body, SyncBody.class, req -> {
+            phoneSync.report(req.account(), req.id() == null ? 0 : req.id(), req.status(),
+                    req.received() == null ? 0 : req.received(), req.chats(), req.error());
+            return ResponseEntity.ok().build();
+        });
+    }
+
+    /** Kiểm chữ ký rồi mới đọc thân; lỗi thường gặp thành mã trả lời ngắn. */
+    private <T> ResponseEntity<?> signed(String timestamp, String signature, byte[] body, Class<T> type,
+                                         Function<T, ResponseEntity<?>> action) {
         if (secret.isBlank()) {
             return ResponseEntity.status(503).body("disabled");
         }
@@ -47,14 +90,17 @@ public class IngestController {
         if (!Signature.valid(secret, timestamp, signature, body, Instant.now().getEpochSecond())) {
             return ResponseEntity.status(401).body("bad-signature");
         }
-        IngestRequest req;
+        T req;
         try {
-            req = json.readValue(body, IngestRequest.class);
+            req = json.readValue(body, type);
         } catch (JacksonException e) {
             return ResponseEntity.badRequest().body("bad-json");
         }
+        if (req == null) {
+            return ResponseEntity.badRequest().body("bad-json");
+        }
         try {
-            return ResponseEntity.ok(service.ingest(req));
+            return action.apply(req);
         } catch (IngestService.UnknownAccountException e) {
             return ResponseEntity.status(404).body("unknown-account");
         } catch (IngestService.BadRequestException e) {

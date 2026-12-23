@@ -26,3 +26,9 @@ nav a[aria-current] { background: var(--nhan); border-color: var(--nhan); color:
 .dn { display: grid; gap: 10px; margin-top: 16px; }
 .dn button { background: var(--nhan); border-color: var(--nhan); color: var(--the); font-weight: 600; }
 .loi { color: var(--can); }
+.chat li.shop { margin-left: auto; text-align: right; }
+.chat .shop p { margin-left: auto; text-align: left; border-color: var(--nhan); }
+.the { margin: 0 0 12px; padding: 12px; background: var(--the); border: 1px solid var(--vien); border-radius: 10px; }
+.the h2 { margin: 0; font-size: 1.05rem; }
+.buoc { padding-left: 22px; }
+.buoc li { margin: 4px 0; }

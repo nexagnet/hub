@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import vn.nexagnet.hub.inbox.InboxQueries;
+import vn.nexagnet.hub.inbox.PhoneSync;
 import vn.nexagnet.hub.inbox.TestDb;
 
 class InboxPagesTest {
@@ -28,7 +29,23 @@ class InboxPagesTest {
 
     private JdbcClient jdbc;
     private MockMvc mvc;
-    private final WebLogin login = new WebLogin(TOKEN, Clock.fixed(NOW, ZoneOffset.UTC));
+    private Instant now = NOW;
+    private final WebLogin login = new WebLogin(TOKEN, new Clock() {
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    });
 
     @BeforeEach
     void chuẩnBị() throws Exception {
@@ -37,7 +54,7 @@ class InboxPagesTest {
     }
 
     private MockMvc mvc(WebLogin l) {
-        return MockMvcBuilders.standaloneSetup(new InboxPages(new InboxQueries(jdbc), l)).addFilters(new SecurityHeaders()).build();
+        return MockMvcBuilders.standaloneSetup(new InboxPages(new InboxQueries(jdbc), new PhoneSync(jdbc, "zalo-1"), l)).addFilters(new SecurityHeaders()).build();
     }
 
     private void cuộcTròChuyện(int account, String name, int messages, String body) {
@@ -162,5 +179,43 @@ class InboxPagesTest {
     void khôngCóCuộcTròChuyệnThì404() throws Exception {
         assertEquals(404, xem("/hop-thu/12345").getStatus());
         assertEquals(400, xem("/hop-thu/abc").getStatus());
+    }
+
+    @Test
+    void đồngBộTinCũ_CầnĐăngNhập_HiệnTrạngThái_VàPhânBiệtTinShop() throws Exception {
+        cuộcTròChuyện(1, "An", 1, "alo");
+        assertEquals("/dang-nhap", mvc.perform(get("/dong-bo")).andReturn().getResponse().getHeader("Location"));
+        assertEquals("/dang-nhap", mvc.perform(post("/dong-bo").param("tk", "1")).andReturn().getResponse().getHeader("Location"));
+        assertEquals(0, jdbc.sql("SELECT count(*) FROM phone_sync").query(Integer.class).single());
+        assertTrue(trang("/dong-bo").contains("Chưa đồng bộ lần nào."));
+        var phiên = new Cookie(WebLogin.COOKIE, login.newSession());
+        assertEquals("/dong-bo", mvc.perform(post("/dong-bo").param("tk", "1").cookie(phiên)).andReturn().getResponse().getHeader("Location"));
+        assertEquals(409, mvc.perform(post("/dong-bo").param("tk", "1").cookie(phiên)).andReturn().getResponse().getStatus());
+        var đang = xem("/dong-bo");
+        assertEquals("10", đang.getHeader("Refresh"));
+        assertFalse(đang.getContentAsString(StandardCharsets.UTF_8).contains("<button>Đồng bộ"));
+        jdbc.sql("UPDATE phone_sync SET status = 'failed', error = 'ZALO_TU_CHOI_17'").update();
+        assertTrue(trang("/dong-bo").contains("máy chủ đặt ở nước ngoài"));
+        jdbc.sql("UPDATE message SET direction = 'out', sender_kind = 'shop'").update();
+        assertTrue(trang("/hop-thu/1").contains("<li class=\"shop\">"));
+        assertTrue(trang("/hop-thu").contains("Shop: alo"));
+    }
+
+    @Test
+    void nhậpSaiNhiềuLầnThìKhóaTheoĐịaChỉ() throws Exception {
+        for (int i = 0; i < WebLogin.MAX_FAILURES; i++) {
+            assertEquals(401, đăngNhập("sai", "10.0.0.1"));
+        }
+        assertEquals(429, đăngNhập(TOKEN, "10.0.0.1"), "đang khóa thì mã đúng cũng phải chờ");
+        assertEquals(303, đăngNhập(TOKEN, "10.0.0.2"), "địa chỉ khác không bị vạ lây");
+        now = now.plus(WebLogin.LOCK);
+        assertEquals(303, đăngNhập(TOKEN, "10.0.0.1"));
+    }
+
+    private int đăngNhập(String mã, String địaChỉ) throws Exception {
+        return mvc.perform(post("/dang-nhap").param("ma", mã).with(r -> {
+            r.setRemoteAddr(địaChỉ);
+            return r;
+        })).andReturn().getResponse().getStatus();
     }
 }

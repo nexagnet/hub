@@ -15,6 +15,7 @@ services:
       HUB_ADMIN_TOKEN: ${HUB_ADMIN_TOKEN:?Chạy setup-db.sh trước}
       HUB_INGEST_SECRET: ${HUB_INGEST_SECRET:?Chạy setup-db.sh trước}
       HUB_KEEP_DAYS: ${HUB_KEEP_DAYS:-90}
+      HUB_PHONE_SYNC_ACCOUNTS: ${HUB_PHONE_SYNC_ACCOUNTS:-}
     ports:
       - "127.0.0.1:${HUB_HOST_PORT:-8082}:8080"
     # db: tới Postgres của adh. zalo: để bộ nối 1 gọi http://hub:8080 trong cùng máy.
