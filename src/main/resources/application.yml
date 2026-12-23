@@ -10,7 +10,7 @@ spring:
       maximum-pool-size: 4
       minimum-idle: 1
   flyway:
-    # Migration chạy bằng tài khoản chủ bảng riêng (hub_owner); ứng dụng chỉ đọc ghi dữ liệu (hub_app). Để trống thì dùng chung một tài khoản.
+    # Migration chạy bằng tài khoản chủ bảng riêng (hub_migrate); ứng dụng chỉ đọc ghi dữ liệu (hub_app). Để trống thì dùng chung một tài khoản.
     user: ${DB_MIGRATE_USER:${DB_USER:hub}}
     password: ${DB_MIGRATE_PASSWORD:${DB_PASSWORD:}}
 
