@@ -53,22 +53,18 @@ Ghi chú: số khả dụng 1135 MB là lúc còn phiên claude và codex chạy
 
 ## 5. Postgres dùng chung
 
-**Ngân sách kết nối (`max_connections=20`).** Con số dưới đây là ƯỚC từ cấu hình, chưa đo lúc chạy; đo thật bằng `infra/db-roles-setup.sh --check` của adh.
+**Ngân sách kết nối (`max_connections=30` từ 23/12/2026, trước đó 20).** Trong 30 chỗ, Postgres giữ riêng 3 cho siêu người dùng. Đo thật ngày 23/12: adh dùng 10, sau khi thêm hub tổng là 12. Đo lại bằng `infra/db-roles-setup.sh --check` của adh.
 
 | Ai | Kết nối tối đa | Ghi chú |
 |---|---|---|
-| adh app | 10 | kho kết nối mặc định của Spring (Hikari) là 10, giữ sẵn cả 10; tài khoản `adh_app` giới hạn 14 |
+| adh app | 10 | kho kết nối mặc định của Spring; tài khoản `adh_app` giới hạn 14 |
+| hub | 4, cộng 2 lúc chạy migration | tài khoản `hub_app` giới hạn 4, `hub_migrate` giới hạn 2 |
 | `analytics_ro` (phân tích, chỉ đọc) | 3 | giới hạn của tài khoản |
-| sao lưu (`pg_dump`) | 1 | lúc chạy |
-| Flyway của adh lúc khởi động | 1 | rồi đóng |
-| **Cộng adh** | **khoảng 15 / 20** | còn khoảng 5 |
-| hub (kho kết nối 4) | 4 | chưa triển khai |
-| **Cộng sau khi thêm hub** | **khoảng 19 / 20** | chỉ còn 1 cho người quản trị: **quá sát** |
-
-Quy tắc "4 kết nối mỗi dự án" bên dưới adh chưa theo kịp (adh giữ 10). Trước khi triển khai hub phải chọn MỘT trong hai cách (chưa quyết, cần chủ dự án duyệt): (a) hạ kho kết nối của adh xuống khoảng 6 (một PR nhỏ của adh, cần xem lại tải khi gửi tin), hoặc (b) nâng `max_connections` lên khoảng 30 (mỗi kết nối nhàn rỗi tốn vài MB, ƯỚC, chưa đo trên máy 2 GB).
+| sao lưu, Flyway của adh | 2 | chỉ lúc chạy |
+| **Cộng** | **khoảng 21 / 30** | còn khoảng 6 chỗ sau khi trừ 3 chỗ giữ riêng |
 
 - Một cluster, một container. Mỗi dự án **một database riêng và một tài khoản riêng**, không cấp quyền cho `PUBLIC`.
-- Mỗi tài khoản có `CONNECTION LIMIT 4`; ứng dụng đặt kho kết nối tối đa 4 (hub đã đặt trong `application.yml`). Tổng 4 kết nối mỗi dự án nhân số dự án phải nhỏ hơn 20 trừ 4 kết nối để dành cho quản trị và sao lưu. Quá 4 dự án thì dùng PgBouncer thay vì tăng `max_connections` (ƯỚC, chưa đo RAM của PgBouncer).
+- Mỗi tài khoản có `CONNECTION LIMIT 4`; ứng dụng đặt kho kết nối tối đa 4 (hub đã đặt trong `application.yml`). Tổng 4 kết nối mỗi dự án nhân số dự án phải nhỏ hơn 30 trừ 4 kết nối để dành cho quản trị và sao lưu. Quá 4 dự án thì dùng PgBouncer thay vì tăng `max_connections` (ƯỚC, chưa đo RAM của PgBouncer).
 - Đặt `statement_timeout` và `idle_in_transaction_session_timeout` riêng cho từng tài khoản.
 - Hai loại tài khoản mỗi dự án: một tài khoản chạy migration (sửa được bảng) và một tài khoản chạy ứng dụng (chỉ đọc ghi bảng). **adh (20/12/2026):** đã có mã và hướng dẫn cho tài khoản ứng dụng `adh_app` (PR nexagnet/adh#328; `infra/db/roles.sql`), CHƯA bật trên máy chủ: bật bằng `infra/db-roles-setup.sh --init` rồi tạo lại container, xem RUNBOOK adh mục B.5d. Tài khoản migration của adh vẫn là `crm` (siêu người dùng của container); biến nó thành không-siêu-người-dùng cần đổi chủ mọi bảng, để sau. Dự án mới (hub) làm đúng hai tài khoản ngay từ đầu. Dự án cần phân tích dữ liệu thì tạo tài khoản chỉ đọc theo mẫu `analytics_ro` của adh: chỉ đọc các cột được phép.
 - Không đọc bảng của dự án khác. Cần dùng chung dữ liệu thì qua một view hoặc một API có chủ đích.
@@ -115,6 +111,6 @@ Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m 
 | adh app | 8081 | 202 MB | ĐO 20/12 | 512m, `cpus` 1,0 (đã có mã, chưa áp) | crm; tài khoản `crm` (migration) và `adh_app` (ứng dụng, chưa bật) | đang chạy |
 | Postgres dùng chung | nội bộ | 77 MB | ĐO 20/12 | 256m | (nhiều) | đang chạy |
 | Bộ nối Zalo 1 | nội bộ | 45 MB | ĐO 20/12 | 160m | không | đang chạy |
-| hub | 8082 | 120 đến 160 MB | ƯỚC | 256m, `cpus` 1,0 | hub; tài khoản `hub_migrate` (migration) và `hub_app` (ứng dụng) | có gói cài ([TRIEN-KHAI.md](TRIEN-KHAI.md)), chưa triển khai |
+| hub | 8082 | 148 MB | ĐO 23/12 | 256m, `cpus` 1,0 | hub; tài khoản `hub_migrate` (migration) và `hub_app` (ứng dụng) | đang chạy từ 23/12 ([TRIEN-KHAI.md](TRIEN-KHAI.md)) |
 
 Hết.
