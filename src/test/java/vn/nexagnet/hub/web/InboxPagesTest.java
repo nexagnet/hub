@@ -171,11 +171,48 @@ class InboxPagesTest {
         cuộcTròChuyện(1, "An", 120, "tin");
         String mới = trang("/hop-thu/1");
         assertTrue(mới.contains("số 71.") && mới.contains("số 120.") && !mới.contains("số 70."));
-        assertTrue(mới.indexOf("số 71.") < mới.indexOf("số 120."));
+        assertTrue(mới.lastIndexOf("số 71.") < mới.lastIndexOf("số 120."));
         String giữa = trang("/hop-thu/1?truoc=71");
         assertTrue(giữa.contains("số 21.") && giữa.contains("số 70.") && !giữa.contains("số 71.") && !giữa.contains("số 20."));
         String đầu = trang("/hop-thu/1?truoc=21");
         assertTrue(đầu.contains("số 1.") && đầu.contains("số 20.") && !đầu.contains("Xem tin cũ hơn"));
+    }
+
+    @Test
+    void mởCuộcTròChuyệnVẫnGiữBộLọcVàTrangDanhSách() throws Exception {
+        for (int i = 1; i <= 31; i++) {
+            cuộcTròChuyện(1, "Lê Văn " + (char) ('A' + i % 26), 60, "x");
+        }
+        cuộcTròChuyện(2, "Khách hai", 1, "x");
+        assertTrue(trang("/hop-thu?tk=1&trang=2").contains("href=\"/hop-thu/1?tk=1&amp;trang=2\""));
+        String html = trang("/hop-thu/1?tk=1&trang=2");
+        assertTrue(html.contains("href=\"/hop-thu/1?tk=1&amp;trang=2\" aria-current=\"page\""));
+        assertTrue(html.contains("class=\"lui\" href=\"/hop-thu?tk=1&amp;trang=2\""));
+        assertTrue(html.contains("/hop-thu/1?tk=1&amp;trang=2&amp;truoc=11"));
+        assertFalse(html.contains("Khách hai"));
+    }
+
+    @Test
+    void lọcCuộcCóKháchNhắn() throws Exception {
+        cuộcTròChuyện(1, "Chỉ có tin mời", 1, "mời");
+        cuộcTròChuyện(1, "Khách trả lời", 2, "x");
+        jdbc.sql("UPDATE message SET direction = 'out', sender_kind = 'shop' WHERE body IN ('mời số 1.', 'x số 2.')").update();
+        assertTrue(trang("/hop-thu").contains("Chỉ có tin mời"));
+        String lọc = trang("/hop-thu?khach=true");
+        assertFalse(lọc.contains("Chỉ có tin mời"));
+        assertTrue(lọc.contains("Khách trả lời") && lọc.contains("href=\"/hop-thu/2?khach=true\""));
+        assertFalse(trang("/hop-thu/2?khach=true").contains("Chỉ có tin mời"));
+    }
+
+    @Test
+    void chiaNgàyVàGộpGiờCủaTinLiềnNhau() throws Exception {
+        cuộcTròChuyện(1, "😀", 3, "tin");
+        jdbc.sql("UPDATE message SET sent_at = CASE id WHEN 1 THEN timestamptz '2026-12-19 16:59Z' WHEN 2 THEN '2026-12-19 17:00:01Z' ELSE '2026-12-19 17:00:05Z' END").update();
+        String html = trang("/hop-thu/1");
+        html = html.substring(html.indexOf("<ol class=\"chat\">"));
+        assertTrue(html.contains("<span>19/12/2026</span>") && html.contains("<span>20/12/2026</span>"), "ngày tính theo giờ Việt Nam");
+        assertEquals(1, html.split("23:59</time>", -1).length - 1);
+        assertEquals(1, html.split("00:00</time>", -1).length - 1);
     }
 
     @Test
