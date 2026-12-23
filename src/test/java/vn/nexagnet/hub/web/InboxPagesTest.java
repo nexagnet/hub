@@ -29,7 +29,23 @@ class InboxPagesTest {
 
     private JdbcClient jdbc;
     private MockMvc mvc;
-    private final WebLogin login = new WebLogin(TOKEN, Clock.fixed(NOW, ZoneOffset.UTC));
+    private Instant now = NOW;
+    private final WebLogin login = new WebLogin(TOKEN, new Clock() {
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    });
 
     @BeforeEach
     void chuẩnBị() throws Exception {
@@ -38,7 +54,7 @@ class InboxPagesTest {
     }
 
     private MockMvc mvc(WebLogin l) {
-        return MockMvcBuilders.standaloneSetup(new InboxPages(new InboxQueries(jdbc), new PhoneSync(jdbc), l)).addFilters(new SecurityHeaders()).build();
+        return MockMvcBuilders.standaloneSetup(new InboxPages(new InboxQueries(jdbc), new PhoneSync(jdbc, "zalo-1"), l)).addFilters(new SecurityHeaders()).build();
     }
 
     private void cuộcTròChuyện(int account, String name, int messages, String body) {
@@ -183,5 +199,23 @@ class InboxPagesTest {
         jdbc.sql("UPDATE message SET direction = 'out', sender_kind = 'shop'").update();
         assertTrue(trang("/hop-thu/1").contains("<li class=\"shop\">"));
         assertTrue(trang("/hop-thu").contains("Shop: alo"));
+    }
+
+    @Test
+    void nhậpSaiNhiềuLầnThìKhóaTheoĐịaChỉ() throws Exception {
+        for (int i = 0; i < WebLogin.MAX_FAILURES; i++) {
+            assertEquals(401, đăngNhập("sai", "10.0.0.1"));
+        }
+        assertEquals(429, đăngNhập(TOKEN, "10.0.0.1"), "đang khóa thì mã đúng cũng phải chờ");
+        assertEquals(303, đăngNhập(TOKEN, "10.0.0.2"), "địa chỉ khác không bị vạ lây");
+        now = now.plus(WebLogin.LOCK);
+        assertEquals(303, đăngNhập(TOKEN, "10.0.0.1"));
+    }
+
+    private int đăngNhập(String mã, String địaChỉ) throws Exception {
+        return mvc.perform(post("/dang-nhap").param("ma", mã).with(r -> {
+            r.setRemoteAddr(địaChỉ);
+            return r;
+        })).andReturn().getResponse().getStatus();
     }
 }

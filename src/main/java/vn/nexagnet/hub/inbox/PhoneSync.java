@@ -1,8 +1,10 @@
 package vn.nexagnet.hub.inbox;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,9 +23,23 @@ public class PhoneSync {
     private static final Set<String> REPORTED = Set.of("waiting_phone", "receiving", "done", "failed");
 
     private final JdbcClient jdbc;
+    private final Set<String> enabledKeys;
 
-    public PhoneSync(JdbcClient jdbc) {
+    /** {@code accounts}: tên các tài khoản được bật, cách nhau bằng dấu phẩy (ví dụ zalo-2); trống là tắt hết. */
+    public PhoneSync(JdbcClient jdbc, @Value("${hub.phone-sync.accounts:}") String accounts) {
         this.jdbc = jdbc;
+        this.enabledKeys = Set.of(accounts.trim().split("\\s*,\\s*"));
+    }
+
+    public record Account(long id, String name) {
+    }
+
+    /** Các tài khoản Zalo được bật đồng bộ. */
+    public List<Account> accounts() {
+        return jdbc.sql("SELECT id, display_name FROM channel_account WHERE platform = 'zalo' AND active AND external_key IN (:keys) ORDER BY id")
+                .param("keys", enabledKeys)
+                .query((rs, n) -> new Account(rs.getLong(1), rs.getString(2)))
+                .list();
     }
 
     public record Run(String status, int received, Integer chats, String error, Instant updatedAt) {
@@ -36,20 +52,21 @@ public class PhoneSync {
     record Job(long id, int days) {
     }
 
-    /** Ghi yêu cầu mới; false khi không phải tài khoản Zalo đang bật, đang có việc chạy hoặc vừa bấm xong. */
+    /** Ghi yêu cầu mới; false khi tài khoản không được bật đồng bộ, đang có việc chạy hoặc vừa bấm xong. */
     @Transactional
     public boolean request(long accountId) {
         expire(accountId);
         return jdbc.sql("""
                         INSERT INTO phone_sync (workspace_id, account_id)
                         SELECT a.workspace_id, a.id FROM channel_account a
-                        WHERE a.id = :acc AND a.platform = 'zalo' AND a.active
+                        WHERE a.id = :acc AND a.platform = 'zalo' AND a.active AND a.external_key IN (:keys)
                           AND NOT EXISTS (SELECT 1 FROM phone_sync s WHERE s.account_id = a.id
                                           AND s.created_at > now() - make_interval(mins => :gap))
                         ON CONFLICT (account_id) WHERE status NOT IN ('done', 'failed') DO NOTHING
                         """)
                 .param("acc", accountId)
                 .param("gap", GAP_MINUTES)
+                .param("keys", enabledKeys)
                 .update() == 1;
     }
 

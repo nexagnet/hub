@@ -61,7 +61,13 @@ public class InboxPages {
 
     @PostMapping("/dang-nhap")
     public ResponseEntity<String> login(@RequestParam(name = "ma", required = false) String token, HttpServletRequest req) {
+        String from = req.getRemoteAddr();
+        if (login.blocked(from)) {
+            return html(429, "Đăng nhập", loginForm("<p class=\"loi\" role=\"alert\">Nhập sai quá nhiều lần. Hãy thử lại sau "
+                    + WebLogin.LOCK.toMinutes() + " phút.</p>"));
+        }
         if (!login.correct(token)) {
+            login.failed(from);
             return html(401, "Đăng nhập", loginForm("<p class=\"loi\" role=\"alert\">Mã quản trị không đúng.</p>"));
         }
         return redirect("/hop-thu", cookie(login.newSession(), WebLogin.TTL, req));
@@ -83,7 +89,7 @@ public class InboxPages {
         int p = Math.max(1, Math.min(page, MAX_PAGE));
         var accounts = inbox.accounts();
         var rows = inbox.conversations(account, p);
-        var b = new StringBuilder("<header><h1>Hộp thư</h1><a href=\"/dong-bo\">Đồng bộ tin cũ</a><form method=\"post\" action=\"/dang-xuat\"><button>Đăng xuất</button></form></header>");
+        var b = new StringBuilder("<header><h1>Hộp thư</h1>" + (phoneSync.accounts().isEmpty() ? "" : "<a href=\"/dong-bo\">Đồng bộ tin cũ</a>") + "<form method=\"post\" action=\"/dang-xuat\"><button>Đăng xuất</button></form></header>");
         if (accounts.size() > 1) {
             b.append("<nav aria-label=\"Tài khoản\">").append(tab("/hop-thu", "Tất cả", account == null));
             for (var a : accounts) {
@@ -141,7 +147,7 @@ public class InboxPages {
         if (before != null) {
             b.append("<p class=\"trang\"><a href=\"/hop-thu/").append(id).append("\">Về tin mới nhất</a></p>");
         }
-        b.append("<p class=\"ghi\">Trang này chỉ để xem và chỉ có tin chữ. Tin shop gửi chỉ có trong phần đồng bộ từ điện thoại. Muốn trả lời, hãy mở ứng dụng ")
+        b.append("<p class=\"ghi\">Trang này chỉ để xem và chỉ có tin chữ. Tin shop gửi chỉ có trong phần tin cũ đã đồng bộ. Muốn trả lời, hãy mở ứng dụng ")
                 .append(platform(c.platform())).append(".</p></main>");
         return html(200, c.contact(), b.toString());
     }
@@ -156,10 +162,11 @@ public class InboxPages {
                 + "<ol class=\"buoc\"><li>Mở sẵn ứng dụng Zalo trên điện thoại đang đăng nhập đúng tài khoản đó.</li><li>Bấm nút bên dưới.</li>"
                 + "<li>Trên điện thoại, bấm <b>Đồng bộ ngay</b>. Có thể phải bấm vài lần.</li></ol>");
         boolean running = false;
-        for (var a : inbox.accounts()) {
-            if (!"zalo".equals(a.platform())) {
-                continue;
-            }
+        var accounts = phoneSync.accounts();
+        if (accounts.isEmpty()) {
+            b.append("<p class=\"trong\">Chưa bật cho tài khoản nào.</p>");
+        }
+        for (var a : accounts) {
             var run = phoneSync.latest(a.id());
             boolean active = run.isPresent() && run.get().active();
             running |= active;
@@ -180,7 +187,7 @@ public class InboxPages {
             return redirect("/dang-nhap", null);
         }
         if (!phoneSync.request(account)) {
-            return html(409, "Chưa đồng bộ được", "<main><p>Tài khoản này đang đồng bộ hoặc vừa bấm chưa đủ 10 phút.</p><p><a href=\"/dong-bo\">Quay lại</a></p></main>");
+            return html(409, "Chưa đồng bộ được", "<main><p>Tài khoản này chưa được bật, đang đồng bộ, hoặc vừa bấm chưa đủ 10 phút.</p><p><a href=\"/dong-bo\">Quay lại</a></p></main>");
         }
         return redirect("/dong-bo", null);
     }

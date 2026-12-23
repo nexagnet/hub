@@ -15,7 +15,7 @@ Cấu hình qua biến môi trường: `DB_URL`, `DB_USER`, `DB_PASSWORD` (datab
 
 ## Trạng thái
 
-- Đã có: nhận tin đến dạng chữ từ bộ nối, giao diện xem tại `/hop-thu` (đăng nhập bằng mã quản trị, chỉ xem), đồng bộ tin chữ cũ từ điện thoại (cần bật ở bộ nối), tự xóa nội dung tin sau 90 ngày, gói triển khai ([docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md)).
+- Đã có: nhận tin đến dạng chữ từ bộ nối, giao diện xem tại `/hop-thu` (đăng nhập bằng mã quản trị, chỉ xem), đưa tin chữ cũ vào từ adh hoặc từ điện thoại (xem tài liệu triển khai), tự xóa nội dung tin sau 90 ngày, gói triển khai ([docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md)).
 - Chưa có: gửi trả lời, Telegram, ảnh và ghi âm. Trạng thái cài trên máy chủ ghi ở mục 10 của [docs/QUY-TAC-DUNG-VPS.md](docs/QUY-TAC-DUNG-VPS.md).
 
 ## Hộp thư: nhận tin từ bộ nối (bước 4, bản đầu)

@@ -31,8 +31,8 @@ class ControllersTest {
         jdbc = TestDb.clean();
         JsonMapper json = JsonMapper.builder().build();
         var service = new IngestService(jdbc);
-        ingest = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc), json, SECRET)).build();
-        ingestTắt = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc), json, "")).build();
+        ingest = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc, "zalo-9, acc-1"), json, SECRET)).build();
+        ingestTắt = MockMvcBuilders.standaloneSetup(new IngestController(service, new PhoneSync(jdbc, "zalo-9, acc-1"), json, "")).build();
         inbox = MockMvcBuilders.standaloneSetup(new InboxController(jdbc, TOKEN)).build();
         inboxTắt = MockMvcBuilders.standaloneSetup(new InboxController(jdbc, "")).build();
     }
@@ -139,7 +139,7 @@ class ControllersTest {
     @Test
     void đồngBộTinCũ_GiaoViệcMộtLần_ĐếmTin_BáoXong() throws Exception {
         tạoTàiKhoản();
-        var sync = new PhoneSync(jdbc);
+        var sync = new PhoneSync(jdbc, "zalo-9, acc-1");
         String ai = "{\"account\":{\"platform\":\"zalo\",\"key\":\"acc-1\"}";
         assertEquals(401, gửi(ingest, "phone-sync/next", ai + "}", "sai", ts()).getStatus());
         assertEquals(204, gửi(ingest, "phone-sync/next", ai + "}", SECRET, ts()).getStatus());
@@ -160,11 +160,13 @@ class ControllersTest {
     @Test
     void đồngBộTinCũ_BộNốiImLặngThìCoiLàHỏngVàBấmLạiĐược() {
         tạoTàiKhoản();
-        var sync = new PhoneSync(jdbc);
+        var sync = new PhoneSync(jdbc, "zalo-9, acc-1");
         assertTrue(sync.request(1));
         jdbc.sql("UPDATE phone_sync SET created_at = now() - interval '21 minutes', updated_at = now() - interval '21 minutes'").update();
         assertEquals("BO_NOI_IM_LANG", sync.latest(1).orElseThrow().error());
         assertTrue(sync.request(1));
         assertEquals(false, sync.request(999));
+        assertEquals(false, new PhoneSync(jdbc, "").request(1), "không bật thì không ghi việc");
+        assertEquals(0, new PhoneSync(jdbc, "").accounts().size());
     }
 }

@@ -24,7 +24,9 @@ Kiểm: `curl http://127.0.0.1:8082/healthz` trả `ok`.
 
 Hub chỉ nghe ở `127.0.0.1:8082`. Từ 23/12/2026 (chủ dự án duyệt) Caddy của máy mở thêm `https://hub.43-134-105-89.sslip.io`, là địa chỉ tạm. Khối của hub trong `/etc/caddy/Caddyfile` tách riêng khối adh: chuyển tiếp về `127.0.0.1:8082`, thân yêu cầu tối đa 2 MB, có HSTS, bỏ header Server, không bật nhật ký truy cập. Bản trước khi thêm: `/etc/caddy/Caddyfile.bak-20261223-hub`. Muốn đóng lại thì bỏ khối đó rồi `caddy validate` và reload; Zalo 2 cũng ngừng chuyển tin.
 
-Mã đăng nhập là `HUB_ADMIN_TOKEN` trong `infra/.env`. Hub chưa giới hạn số lần nhập sai, nên không được thay mã tự sinh bằng mã ngắn hay dễ đoán.
+Mã đăng nhập là `HUB_ADMIN_TOKEN` trong `infra/.env`. Nhập sai 5 lần thì địa chỉ mạng đó bị khóa 15 phút (đếm trong bộ nhớ, khởi động lại là hết). Vẫn không thay mã tự sinh bằng mã ngắn hay dễ đoán.
+
+Từ 23/12/2026 còn có địa chỉ `https://hub.tim-truyen.win`, chạy song song. Mã hub không phụ thuộc tên miền: cookie và chuyển hướng đều theo địa chỉ đang mở, nên mỗi địa chỉ phải đăng nhập riêng. Bộ nối 2 vẫn dùng địa chỉ `sslip.io`.
 
 ## Nối bộ nối Zalo
 
@@ -32,8 +34,15 @@ Mã đăng nhập là `HUB_ADMIN_TOKEN` trong `infra/.env`. Hub chưa giới h�
 
 Trên MatBao, `compose.yml` của bộ nối 2 khác `infra/docker-compose.bridge-only.yml` của adh (có dòng `name: adh-zalo-bridge-2`). Chỉ thêm từng dòng cần thiết; thay nguyên tệp có thể đổi tên volume và làm mất phiên đăng nhập Zalo.
 
+## Tin cũ
+
+Người dùng chốt ngày 23/12/2026: Zalo 1 chép từ adh, Zalo 2 đồng bộ từ điện thoại. Mỗi tài khoản chỉ dùng MỘT cách, dùng cả hai thì tin bị trùng.
+
+- **Zalo 1:** `./import-adh.sh zalo-1 1 --dem` để xem số tin, rồi `./import-adh.sh zalo-1 1`. Chỉ đọc database của adh, chạy lại không nhân đôi. adh chỉ có tin từ khoảng 01/12/2026.
+- **Zalo 2:** cập nhật bộ nối 2, đặt `BRIDGE_PHONE_SYNC_ENABLED=true`, chạy một lần `node src/fetch-zproto.mjs` trong container bộ nối. Ở hub đặt `HUB_PHONE_SYNC_ACCOUNTS=zalo-2` trong `infra/.env` rồi deploy lại. Sau đó người dùng bấm ở trang `/dong-bo` và bấm "Đồng bộ ngay" trên điện thoại.
+
 ## Cập nhật, lùi, gỡ, sao lưu
 
 - Cập nhật: `git pull` rồi `./deploy.sh <mã commit mới>`. Script sao lưu trước; bản mới không khỏe thì tự quay về bản cũ. Migration không lùi theo.
-- Sao lưu riêng database hub: `./deploy.sh backup`, tệp nằm ở `/var/backups/hub`, giữ 14 ngày. Tệp có tin của khách, không đưa ra ngoài khi chưa mã hóa.
+- Sao lưu riêng database hub: `./deploy.sh backup`, tệp nằm ở `/var/backups/hub`, giữ 14 ngày. Tệp có tin của khách, không đưa ra ngoài khi chưa mã hóa. Sao lưu hằng ngày có mã hóa và đẩy lên R2 do `infra/backup.sh` của adh làm, khi `.env` của adh có `BACKUP_EXTRA_DBS=hub`.
 - Tắt: `docker stop hub-hub-1`. adh vẫn chạy; bộ nối giữ tin chờ (tối đa 500 tin, 7 ngày) rồi đẩy lại khi hub sống.

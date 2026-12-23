@@ -82,7 +82,7 @@ Dịch vụ Java phải có heap tối đa rõ ràng. Mẫu của hub: `-Xms32m 
 ## 7. Sao lưu
 
 - adh: sao lưu cơ sở dữ liệu mỗi ngày 03:17 vào `/var/backups/adh/`, và trước mỗi lần triển khai (đã có). File chứa dữ liệu khách thật, không bao giờ đưa lên git.
-- Chưa có bản sao lưu nằm **ngoài** máy chủ. Kế hoạch: sao lưu mã hóa lên Cloudflare R2, khóa do chủ dự án giữ. Chờ chủ dự án duyệt (mục 4 trong tài liệu kiến trúc), chưa làm.
+- Bản sao lưu ngoài máy chủ: adh đã đẩy bản mã hóa lên Cloudflare R2 từ 23/12/2026. Database khác cùng Postgres chỉ được sao lưu khi có tên trong `BACKUP_EXTRA_DBS` ở `infra/.env` của adh, nên dự án mới phải tự thêm.
 - Mỗi dự án mới: `pg_dump` riêng database của mình, nén và mã hóa; một bản `pg_dumpall` chỉ phần tài khoản. Mỗi tháng thử khôi phục một dự án vào database tạm.
 - Lùi ảnh Docker không lùi migration. Muốn quay hẳn thì khôi phục từ file sao lưu bằng tay.
 
